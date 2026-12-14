@@ -40,7 +40,8 @@ try
     }
 
     var mediaRoot = config["Kentico:MediaRoot"] is { Length: > 0 } configured ? configured : profile.MediaRoot;
-    var reader = new Kentico11SqlReader(connectionString, mediaRoot);
+    var textWidgets = profile.PageBuilderTextWidgets.ToDictionary(w => w.Type, w => w.Property, StringComparer.OrdinalIgnoreCase);
+    var reader = await KenticoReaderFactory.CreateAsync(connectionString, mediaRoot, textWidgets, cancellation.Token);
 
     ManagementApiClient? client = null;
     try

@@ -1,6 +1,6 @@
 # Kentico to Umbraco Migrator
 
-A command-line tool that reads a Kentico 11 site directly from SQL Server and recreates its pages, media and old URLs in
+A command-line tool that reads a Kentico 11 or Kentico Xperience 13 site directly from SQL Server and recreates its pages, media and old URLs in
 Umbraco 17 through the Management API. Runs are repeatable (a second run changes nothing), never delete anything, and end with a
 report that compares source and target counts.
 
@@ -144,7 +144,10 @@ The full list of re-run rules (document types, templates, failed publishing) is 
 
 ## Limitations
 
-- Source: Kentico 11 (database schema 11.0), one site, one culture, Portal Engine pages. Other versions need another reader.
+- Source: Kentico 11 (database schema 11.0, Portal Engine pages) or Kentico Xperience 13 (schema 13.0, Page Builder text
+  widgets named in the profile), one site, one culture. The tool picks the reader from `CMSDBVersion`. Kentico 13 support is
+  tested on a sample database converted from the Kentico 11 sample (sample/kentico13-sample-README.md), not yet on a real
+  Kentico 13 site. Other versions need another reader.
 - Only content moves. Templates, layouts, web parts, transformations and CSS are not read; the Umbraco views are minimal.
 - One page type can be mapped per Kentico class and path; the profile is JSON, not a user interface.
 - The Management API cannot create redirects, so the host adds one endpoint for them; a target without that endpoint gets no redirects.

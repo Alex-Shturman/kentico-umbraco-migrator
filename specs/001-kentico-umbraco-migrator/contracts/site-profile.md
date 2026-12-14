@@ -51,6 +51,9 @@ class names appear; never content values (Constitution I). Record shapes:
   "placements": [                                                  // optional: move a page with everything below it
     { "path": "/Listings/Search-Featured", "newParentPath": "/", "urlName": "search-featured" },
     { "path": "/Listings/ListingCategory", "newParentPath": "/Settings" }
+  ],
+  "pageBuilderTextWidgets": [                                      // optional, Kentico Xperience 13 only
+    { "type": "KayakShop.Widget.Text", "property": "text" }
   ]
 }
 ```
@@ -61,7 +64,7 @@ class names appear; never content values (Constitution I). Record shapes:
 |---|---|
 | `<Column>` | Column of the coupled table |
 | `doc:<Column>` | Column of `CMS_Document` (`DocumentName`, `DocumentPageTitle`, ...) |
-| `region:first` / `region:rest` | First editable region / remaining regions joined in order |
+| `region:first` / `region:rest` | First editable region / remaining regions joined in order (Kentico 13: text widgets, see below) |
 | `sku:<Column>` | Column of the linked `COM_SKU` row |
 | `attachments:<Column>` | Attachment group field as a multi-media picker in attachment order |
 | `file:<Column>` | Single file field as a single media picker |
@@ -84,6 +87,15 @@ page, not an unlinked row, and a page can be placed only once (a second placemen
 `settingsFolder` makes the tool create one folder (`contentFolder`, no template, published, `umbracoNaviHide` and
 `hideFromSitemap` set) at the top level, sorted after the source pages. Its `path` is only the name placements use to address it;
 it must not be the path of a source page. Its key is derived from the path, so re-runs find it.
+
+## `pageBuilderTextWidgets` (Kentico Xperience 13)
+
+A Kentico Xperience 13 page keeps its text in Page Builder widgets (`CMS_Document.DocumentPageBuilderWidgets`), not in
+editable regions. Each entry names a widget `type` and the `property` of the widget that holds its HTML; both are matched
+without regard to case. Every such widget on a page becomes one region, in page order (editable areas, sections, zones,
+widgets), so `region:first` and `region:rest` work as on Kentico 11. Only the first variant of a personalised widget is read
+(the one shown without a condition). Other widgets are not migrated. When the list is empty, every string property of a widget
+that contains an HTML tag becomes a region. The Kentico 11 reader ignores the list.
 
 ## Fixed behaviour not configurable
 
