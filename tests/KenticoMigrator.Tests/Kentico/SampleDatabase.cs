@@ -11,6 +11,12 @@ internal static class SampleDatabase
     public static string? ConnectionString { get; } =
         Environment.GetEnvironmentVariable(ConnectionStringVariable) is { Length: > 0 } cs ? cs : null;
 
+    public const string Kentico13ConnectionStringVariable = "KENTICO13_SAMPLE_CS";
+
+    /// <summary>The Kentico Xperience 13 sample database (scripts/restore-sample13.sh), or null when not set.</summary>
+    public static string? Kentico13ConnectionString { get; } =
+        Environment.GetEnvironmentVariable(Kentico13ConnectionStringVariable) is { Length: > 0 } cs ? cs : null;
+
     /// <summary>Connection string pointing at another database on the same server.</summary>
     public static string ForDatabase(string database) =>
         new SqlConnectionStringBuilder(ConnectionString) { InitialCatalog = database }.ConnectionString;
@@ -39,6 +45,19 @@ public sealed class IntegrationFactAttribute : FactAttribute
         if (SampleDatabase.ConnectionString is null)
         {
             Skip = $"{SampleDatabase.ConnectionStringVariable} is not set";
+        }
+    }
+}
+
+/// <summary>A fact that is skipped unless <c>KENTICO13_SAMPLE_CS</c> is set. Use together with the Integration trait.</summary>
+public sealed class Integration13FactAttribute : FactAttribute
+{
+    public Integration13FactAttribute([CallerFilePath] string? sourceFilePath = null, [CallerLineNumber] int sourceLineNumber = -1)
+        : base(sourceFilePath, sourceLineNumber)
+    {
+        if (SampleDatabase.Kentico13ConnectionString is null)
+        {
+            Skip = $"{SampleDatabase.Kentico13ConnectionStringVariable} is not set";
         }
     }
 }

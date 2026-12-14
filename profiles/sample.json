@@ -1,9 +1,11 @@
 {
-  // Profile for the invented kayak shop in sample/ (Kentico 11 sample database).
+  // Profile for the invented kayak shop in sample/ (Kentico 11 and Kentico Xperience 13 sample databases).
   "name": "sample",
   "ownHosts": ["kayaks.example", "www.kayaks.example"],
 
   "mediaRoot": "sample/media",
+  // Kentico Xperience 13 only: Page Builder widgets whose property holds page text (the 11 reader ignores this).
+  "pageBuilderTextWidgets": [ { "type": "KayakShop.Widget.Text", "property": "text" } ],
   "notUploadedPaths": ["/Downloads/Paddling-Map"],
 
   "excludedPathPrefixes": ["/Account"],

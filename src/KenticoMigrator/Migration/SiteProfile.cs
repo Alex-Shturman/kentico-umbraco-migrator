@@ -21,6 +21,12 @@ public sealed record SiteProfile(
     /// <summary>Pages moved below another page; empty unless the profile lists some.</summary>
     public IReadOnlyList<PlacementRule> Placements { get; init; } = [];
 
+    /// <summary>
+    /// Kentico Xperience 13 only: the Page Builder widgets that hold page text, and the property with the HTML.
+    /// Their text becomes the page's regions (<c>region:first</c>, <c>region:rest</c>). Empty: every widget property that holds HTML.
+    /// </summary>
+    public IReadOnlyList<PageBuilderTextWidget> PageBuilderTextWidgets { get; init; } = [];
+
     /// <summary>Allowed values of <see cref="FieldMapping.Editor"/> (case-sensitive).</summary>
     public static readonly FrozenSet<string> KnownEditors = new[]
     {
@@ -89,6 +95,7 @@ public sealed record SiteProfile(
             Reparent = Elements(Reparent, "reparent").Select(NormalizeReparent).ToList(),
             UnlinkedRows = Elements(UnlinkedRows, "unlinkedRows").Select(NormalizeUnlinked).ToList(),
             Placements = Elements(Placements, "placements").Select(NormalizePlacement).ToList(),
+            PageBuilderTextWidgets = Elements(PageBuilderTextWidgets, "pageBuilderTextWidgets").Select(NormalizeTextWidget).ToList(),
             SettingsFolder = SettingsFolder is null ? null : NormalizeSettingsFolder(SettingsFolder),
         };
         return profile;
@@ -135,6 +142,13 @@ public sealed record SiteProfile(
         RequireText(rule.NewParentPath, $"reparent for '{rule.KenticoClass}'", "newParentPath");
         RequireText(rule.UrlNameFrom, $"reparent for '{rule.KenticoClass}'", "urlNameFrom");
         return rule;
+    }
+
+    private static PageBuilderTextWidget NormalizeTextWidget(PageBuilderTextWidget widget)
+    {
+        RequireText(widget.Type, "pageBuilderTextWidgets[]", "type");
+        RequireText(widget.Property, $"pageBuilderTextWidgets[] for '{widget.Type}'", "property");
+        return widget with { Type = widget.Type.Trim(), Property = widget.Property.Trim() };
     }
 
     private static PlacementRule NormalizePlacement(PlacementRule rule)
@@ -238,6 +252,9 @@ public sealed record UnlinkedRowRule(
 /// replaces the URL name of the page.
 /// </summary>
 public sealed record PlacementRule(string Path, string NewParentPath, string? UrlName);
+
+/// <summary>A Kentico Xperience 13 Page Builder widget type whose <paramref name="Property"/> holds page text (HTML).</summary>
+public sealed record PageBuilderTextWidget(string Type, string Property);
 
 /// <summary>
 /// A folder the tool creates itself at the top level, published and hidden from navigation and sitemap, for lookup data.
