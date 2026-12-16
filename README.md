@@ -120,6 +120,8 @@ overrides an environment variable.
 The site profile ([contract](specs/001-kentico-umbraco-migrator/contracts/site-profile.md), example [profiles/sample.json](profiles/sample.json))
 holds everything site-specific: own host names, excluded path prefixes, folder paths, application route prefixes, files that
 are not uploaded, the page-type mappings with their fields, re-parenting rules and rows that have no page.
+[profiles/dancinggoat13.json](profiles/dancinggoat13.json) is a Kentico 13 example for the Dancing Goat demo site: one culture
+of two (`culture`), text from Page Builder widgets, SKU fields.
 
 ## Behaviour on re-runs
 

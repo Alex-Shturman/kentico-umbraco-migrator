@@ -1,0 +1,64 @@
+{
+  // Profile for the Kentico Xperience 13 Dancing Goat demo site (DancingGoatCore, en-US and es-ES).
+  // Media library files are not in the demo database backup: set Kentico:MediaRoot to the site's media folder to upload them.
+  "name": "dancinggoat13",
+  "culture": "en-US",
+  "ownHosts": ["localhost"],
+  "pageBuilderTextWidgets": [],
+  "excludedPathPrefixes": [],
+  "folderPaths": [],
+  "applicationRoutePrefixes": [],
+  "types": [
+    { "kenticoClass": "DancingGoatCore.Home", "targetAlias": "homePage", "targetName": "Home page", "hasTemplate": true,
+      "allowedChildren": ["sectionPage", "cafeSection", "landingPage", "contactsPage"],
+      "fields": [
+        { "source": "doc:DocumentName", "target": "title", "editor": "TextBox", "group": "Content" },
+        { "source": "region:first", "target": "bodyText", "editor": "RichText", "group": "Content" },
+        { "source": "region:rest", "target": "additionalContent", "editor": "RichText", "group": "Content" } ] },
+    { "kenticoClass": "DancingGoatCore.ArticleSection", "targetAlias": "sectionPage", "targetName": "Section page", "hasTemplate": true,
+      "allowedChildren": ["article", "cafe", "coffee"],
+      "fields": [ { "source": "doc:DocumentName", "target": "title", "editor": "TextBox", "group": "Content" } ] },
+    { "kenticoClass": "DancingGoatCore.CafeSection", "targetAlias": "cafeSection", "targetName": "Cafe section", "hasTemplate": true,
+      "allowedChildren": ["article", "cafe", "coffee"],
+      "fields": [ { "source": "doc:DocumentName", "target": "title", "editor": "TextBox", "group": "Content" } ] },
+    { "kenticoClass": "DancingGoatCore.LandingPage", "targetAlias": "landingPage", "targetName": "Landing page", "hasTemplate": true,
+      "allowedChildren": [],
+      "fields": [
+        { "source": "doc:DocumentName", "target": "title", "editor": "TextBox", "group": "Content" },
+        { "source": "region:first", "target": "bodyText", "editor": "RichText", "group": "Content" },
+        { "source": "region:rest", "target": "additionalContent", "editor": "RichText", "group": "Content" } ] },
+    { "kenticoClass": "DancingGoatCore.Contacts", "targetAlias": "contactsPage", "targetName": "Contacts page", "hasTemplate": true,
+      "allowedChildren": [],
+      "fields": [
+        { "source": "doc:DocumentName", "target": "title", "editor": "TextBox", "group": "Content" },
+        { "source": "region:first", "target": "bodyText", "editor": "RichText", "group": "Content" },
+        { "source": "region:rest", "target": "additionalContent", "editor": "RichText", "group": "Content" } ] },
+    { "kenticoClass": "DancingGoatCore.Article", "targetAlias": "article", "targetName": "Article", "hasTemplate": true,
+      "allowedChildren": [],
+      "fields": [
+        { "source": "ArticleTitle", "target": "title", "editor": "TextBox", "group": "Content" },
+        { "source": "ArticleSummary", "target": "teaserText", "editor": "RichText", "group": "Content" },
+        { "source": "ArticleText", "target": "bodyText", "editor": "RichText", "group": "Content" },
+        { "source": "doc:DocumentCreatedWhen", "target": "publishDate", "editor": "DateTime", "group": "Content" } ] },
+    { "kenticoClass": "DancingGoatCore.Cafe", "targetAlias": "cafe", "targetName": "Cafe", "hasTemplate": true,
+      "allowedChildren": [],
+      "fields": [
+        { "source": "CafeName", "target": "title", "editor": "TextBox", "group": "Content" },
+        { "source": "CafeStreet", "target": "street", "editor": "TextBox", "group": "Content" },
+        { "source": "CafeCity", "target": "city", "editor": "TextBox", "group": "Content" },
+        { "source": "CafeCountry", "target": "country", "editor": "TextBox", "group": "Content" },
+        { "source": "CafePhone", "target": "phone", "editor": "TextBox", "group": "Content" },
+        { "source": "CafeIsCompanyCafe", "target": "isCompanyCafe", "editor": "TrueFalse", "group": "Content" } ] },
+    { "kenticoClass": "DancingGoatCore.Coffee", "targetAlias": "coffee", "targetName": "Coffee", "hasTemplate": true,
+      "allowedChildren": [],
+      "fields": [
+        { "source": "doc:DocumentName", "target": "title", "editor": "TextBox", "group": "Content" },
+        { "source": "CoffeeFarm", "target": "farm", "editor": "TextBox", "group": "Content" },
+        { "source": "CoffeeCountry", "target": "country", "editor": "TextBox", "group": "Content" },
+        { "source": "CoffeeIsDecaf", "target": "isDecaf", "editor": "TrueFalse", "group": "Content" },
+        { "source": "sku:SKUNumber", "target": "sku", "editor": "TextBox", "group": "Commerce" },
+        { "source": "sku:SKUPrice", "target": "price", "editor": "Decimal", "group": "Commerce" } ] }
+  ],
+  "reparent": [],
+  "unlinkedRows": []
+}
