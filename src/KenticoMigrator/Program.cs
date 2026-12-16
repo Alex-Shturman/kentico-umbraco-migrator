@@ -41,7 +41,7 @@ try
 
     var mediaRoot = config["Kentico:MediaRoot"] is { Length: > 0 } configured ? configured : profile.MediaRoot;
     var textWidgets = profile.PageBuilderTextWidgets.ToDictionary(w => w.Type, w => w.Property, StringComparer.OrdinalIgnoreCase);
-    var reader = await KenticoReaderFactory.CreateAsync(connectionString, mediaRoot, textWidgets, cancellation.Token);
+    var reader = await KenticoReaderFactory.CreateAsync(connectionString, mediaRoot, textWidgets, profile.Culture, cancellation.Token);
 
     ManagementApiClient? client = null;
     try
@@ -73,7 +73,7 @@ try
         client?.Dispose();
     }
 }
-catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or SqlException or UmbracoAuthException or UmbracoApiException)
+catch (Exception ex) when (ex is SourceSetupException or InvalidDataException or NotSupportedException or SqlException or UmbracoAuthException or UmbracoApiException)
 {
     // Configuration, connection or version problem: nothing was written before this point (contracts/cli.md).
     Console.Error.WriteLine($"Error: {(ex is UmbracoApiException or UmbracoAuthException ? ApiErrors.Describe(ex) : ex.Message)}");

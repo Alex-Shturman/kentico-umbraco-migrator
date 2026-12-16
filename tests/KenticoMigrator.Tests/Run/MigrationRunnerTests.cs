@@ -163,6 +163,35 @@ public sealed class MigrationRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task Source_setup_error_in_the_read_phase_is_reported_with_its_reason()
+    {
+        var api = NewApi();
+        var reader = Reader();
+        reader.ReadFailure = new KenticoMigrator.Kentico.SourceSetupException("The site has 2 cultures (en-US, es-ES); set \"culture\" in the profile to the one to migrate.");
+
+        var exit = await Runner(reader, api).RunAsync(Request(CliArguments.Plan), Ct);
+
+        Assert.Equal(ExitCodes.ConfigurationOrPlanError, exit);
+        var issue = Assert.Single(ReadReport().GetProperty("issues").EnumerateArray());
+        Assert.Equal("The read phase failed: The site has 2 cultures (en-US, es-ES); set \"culture\" in the profile to the one to migrate.",
+            issue.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task Pages_left_out_by_the_profile_culture_are_reported_as_a_warning()
+    {
+        var api = NewApi();
+        var site = SampleSite() with { Culture = "en-US", PagesOnlyInOtherCultures = 3 };
+
+        var exit = await Runner(new FakeKenticoReader(site), api).RunAsync(Request(CliArguments.Plan), Ct);
+
+        Assert.Equal(ExitCodes.Success, exit);
+        var issue = Assert.Single(ReadReport().GetProperty("issues").EnumerateArray(), i => i.GetProperty("oldPath").GetString() == "source");
+        Assert.Equal("warning", issue.GetProperty("severity").GetString());
+        Assert.Equal("3 pages have no en-US version and are not migrated (profile culture en-US).", issue.GetProperty("message").GetString());
+    }
+
+    [Fact]
     public async Task Failure_in_the_plan_phase_still_writes_a_report_with_exit_code_2()
     {
         var api = NewApi();

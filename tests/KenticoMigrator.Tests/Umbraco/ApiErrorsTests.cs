@@ -36,6 +36,15 @@ public sealed class ApiErrorsTests
     }
 
     [Fact]
+    public void Source_setup_error_keeps_its_message_and_is_an_item_failure()
+    {
+        var ex = new KenticoMigrator.Kentico.SourceSetupException("Page type 'DEMO.Brand' (unlinked rows in the profile) was not found in the Kentico database.");
+
+        Assert.Equal(ex.Message, ApiErrors.Describe(ex));
+        Assert.True(ApiErrors.IsItemFailure(ex, Ct));
+    }
+
+    [Fact]
     public void Other_exceptions_give_the_type_name_only()
     {
         Assert.Equal("InvalidOperationException", ApiErrors.Describe(new InvalidOperationException("content of a field")));

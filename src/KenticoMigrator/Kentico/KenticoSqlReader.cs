@@ -18,14 +18,19 @@ public abstract partial class KenticoSqlReader : IKenticoReader
 
     private readonly string _connectionString;
     private readonly string? _mediaRoot;
+    private readonly string? _culture;
     private readonly TimeProvider _time;
 
     /// <param name="connectionString">Connection string of the Kentico database; the intent is forced to read-only.</param>
     /// <param name="mediaRoot">Folder that contains the media library folders; needed only to open media files.</param>
-    protected KenticoSqlReader(string connectionString, string? mediaRoot = null, TimeProvider? time = null)
+    /// <param name="culture">
+    /// The culture to read (for example <c>en-US</c>) when the site has more than one; null reads a single-culture site.
+    /// </param>
+    protected KenticoSqlReader(string connectionString, string? mediaRoot = null, TimeProvider? time = null, string? culture = null)
     {
         _connectionString = ReadOnlyConnectionString(connectionString);
         _mediaRoot = string.IsNullOrWhiteSpace(mediaRoot) ? null : mediaRoot;
+        _culture = string.IsNullOrWhiteSpace(culture) ? null : culture.Trim();
         _time = time ?? TimeProvider.System;
     }
 
@@ -35,18 +40,19 @@ public abstract partial class KenticoSqlReader : IKenticoReader
     /// <summary>
     /// Selects the site's nodes (linked nodes included) with their documents. Every reader returns the same columns
     /// (<see cref="NodeRow"/>); a version that lacks a column returns a value with the same meaning or NULL.
-    /// The query takes the parameter <c>@SiteId</c>.
+    /// The query takes the parameters <c>@SiteId</c> and <c>@Culture</c> (null: the site's only culture); a node without a
+    /// document in that culture is left out.
     /// </summary>
     protected abstract string NodeQuery { get; }
 
-    /// <summary>Counts the aliases of the site's (not linked) nodes; takes <c>@SiteId</c>.</summary>
+    /// <summary>Counts the aliases of the site's (not linked) nodes in the culture; takes <c>@SiteId</c> and <c>@Culture</c>.</summary>
     protected abstract string AliasCountQuery { get; }
 
     /// <summary>Returns the function that turns a node's <c>DocumentContent</c> column into editable regions.</summary>
     protected abstract Task<Func<NodeRow, IReadOnlyList<EditableRegion>>> ReadRegionParserAsync(SqlConnection connection, CancellationToken ct);
 
-    /// <summary>Reads the aliases (other URLs) of the site's nodes.</summary>
-    protected abstract Task<IReadOnlyList<SourceAlias>> ReadAliasesAsync(SqlConnection connection, int siteId, CancellationToken ct);
+    /// <summary>Reads the aliases (other URLs) of the site's nodes in the culture (null: the site's only culture).</summary>
+    protected abstract Task<IReadOnlyList<SourceAlias>> ReadAliasesAsync(SqlConnection connection, int siteId, string? culture, CancellationToken ct);
 
     /// <summary>Returns the connection string with <c>ApplicationIntent=ReadOnly</c>.</summary>
     public static string ReadOnlyConnectionString(string connectionString) =>
@@ -68,11 +74,12 @@ public abstract partial class KenticoSqlReader : IKenticoReader
         var coupled = await ReadCoupledRowsAsync(connection, classes.Values, ct);
 
         // Linked nodes are returned too (without content); a node that is not linked must have a document.
-        var nodes = (await connection.QueryAsync<NodeRow>(new CommandDefinition(NodeQuery, new { site.SiteId }, cancellationToken: ct))).ToList();
+        var nodes = (await connection.QueryAsync<NodeRow>(new CommandDefinition(
+            NodeQuery, new { site.SiteId, site.Culture }, cancellationToken: ct))).ToList();
 
         var documents = nodes.Select(node => ToDocument(node, classes, regionsOf, skus, coupled)).ToList();
 
-        var unlinked = ReadUnlinkedRows(classes, coupled, nodes, unlinkedRowClasses);
+        var unlinked = await ReadUnlinkedRowsAsync(connection, site.SiteId, classes, coupled, unlinkedRowClasses, ct);
         var pageTypes = classes.Values
             .Select(c => new SourcePageType(c.ClassName, c.Fields))
             .OrderBy(t => t.ClassName, StringComparer.Ordinal)
@@ -81,9 +88,13 @@ public abstract partial class KenticoSqlReader : IKenticoReader
         var attachments = await ReadAttachmentsAsync(connection, nodes, documents, classes, ct);
         var mediaFiles = await ReadMediaFilesAsync(connection, site.SiteId, ct);
 
-        var aliases = await ReadAliasesAsync(connection, site.SiteId, ct);
+        var aliases = await ReadAliasesAsync(connection, site.SiteId, site.Culture, ct);
 
-        return new SourceSite(site.SiteName, version, pageTypes, documents, attachments, aliases, mediaFiles, unlinked);
+        return new SourceSite(site.SiteName, version, pageTypes, documents, attachments, aliases, mediaFiles, unlinked)
+        {
+            Culture = site.Culture,
+            PagesOnlyInOtherCultures = await CountPagesOnlyInOtherCulturesAsync(connection, site, ct),
+        };
     }
 
     /// <inheritdoc />
@@ -117,7 +128,8 @@ public abstract partial class KenticoSqlReader : IKenticoReader
     {
         if (_mediaRoot is null)
         {
-            throw new InvalidOperationException("Kentico:MediaRoot is not configured; media library files cannot be opened.");
+            throw new SourceSetupException(
+                "No media root is configured (Kentico:MediaRoot or mediaRoot in the profile); media library files cannot be opened.");
         }
 
         var path = MediaPaths.Resolve(_mediaRoot, file);
@@ -137,14 +149,14 @@ public abstract partial class KenticoSqlReader : IKenticoReader
 
         // Same checks and the same scope as ReadAsync, so the counts match what the read returns.
         var site = await ReadScopeAsync(connection, ct);
-        var args = new { site.SiteId };
+        var args = new { site.SiteId, site.Culture };
 
         var perClass = await connection.QueryAsync<(string ClassName, int Count)>(new CommandDefinition(
             """
             SELECT c.ClassName, COUNT(*)
             FROM CMS_Tree n
             JOIN CMS_Class c ON c.ClassID = n.NodeClassID
-            LEFT JOIN CMS_Document d ON d.DocumentNodeID = n.NodeID
+            LEFT JOIN CMS_Document d ON d.DocumentNodeID = n.NodeID AND (@Culture IS NULL OR d.DocumentCulture = @Culture)
             WHERE n.NodeSiteID = @SiteId AND (n.NodeLinkedNodeID IS NOT NULL OR d.DocumentID IS NOT NULL)
             GROUP BY c.ClassName
             """, args, cancellationToken: ct));
@@ -155,7 +167,7 @@ public abstract partial class KenticoSqlReader : IKenticoReader
             FROM CMS_Attachment a
             JOIN CMS_Document d ON d.DocumentID = a.AttachmentDocumentID
             JOIN CMS_Tree n ON n.NodeID = d.DocumentNodeID
-            WHERE n.NodeSiteID = @SiteId AND n.NodeLinkedNodeID IS NULL
+            WHERE n.NodeSiteID = @SiteId AND n.NodeLinkedNodeID IS NULL AND (@Culture IS NULL OR d.DocumentCulture = @Culture)
             """, args, cancellationToken: ct));
         var mediaFiles = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             """
@@ -193,16 +205,17 @@ public abstract partial class KenticoSqlReader : IKenticoReader
 
         if (!version.StartsWith(SupportedVersionPrefix, StringComparison.Ordinal))
         {
-            throw new NotSupportedException($"Kentico {version} is not supported; this reader supports {SupportedVersionPrefix}x");
+            throw new SourceSetupException($"Kentico {version} is not supported; this reader supports {SupportedVersionPrefix}x");
         }
 
         return version;
     }
 
     /// <summary>
-    /// Version check and the single-site, single-culture check (the culture is the set of distinct
-    /// <c>DocumentCulture</c> values; the <c>CMSDefaultCultureCode</c> setting is not used).
-    /// Both <see cref="ReadAsync"/> and <see cref="CountAsync"/> start here.
+    /// Version check, the single-site check and the culture choice (the cultures are the distinct <c>DocumentCulture</c>
+    /// values; the <c>CMSDefaultCultureCode</c> setting is not used). A site with more than one culture is read only when a
+    /// culture is configured; the configured culture must have pages. Both <see cref="ReadAsync"/> and
+    /// <see cref="CountAsync"/> start here.
     /// </summary>
     private async Task<SiteScope> ReadScopeAsync(SqlConnection connection, CancellationToken ct)
     {
@@ -211,16 +224,48 @@ public abstract partial class KenticoSqlReader : IKenticoReader
         var sites = (await connection.QueryAsync<(int SiteId, string SiteName)>(new CommandDefinition(
             "SELECT SiteID, SiteName FROM CMS_Site ORDER BY SiteID", cancellationToken: ct))).ToList();
         var cultures = (await connection.QueryAsync<string>(new CommandDefinition(
-            "SELECT DISTINCT DocumentCulture FROM CMS_Document", cancellationToken: ct))).ToList();
+            "SELECT DISTINCT DocumentCulture FROM CMS_Document ORDER BY DocumentCulture", cancellationToken: ct))).ToList();
 
-        if (sites.Count != 1 || cultures.Count > 1)
+        if (sites.Count != 1)
         {
-            throw new NotSupportedException(
-                $"Only one site and one culture are supported; found {sites.Count} site(s) and {cultures.Count} culture(s).");
+            throw new SourceSetupException($"Only one site is supported; found {sites.Count} sites.");
         }
 
-        return new SiteScope(version, sites[0].SiteId, sites[0].SiteName);
+        return new SiteScope(version, sites[0].SiteId, sites[0].SiteName, ChooseCulture(cultures, _culture));
     }
+
+    /// <summary>
+    /// The culture to read: null for a site with one culture and none configured, otherwise the configured culture in the
+    /// database's spelling. Throws <see cref="SourceSetupException"/> when the site has several cultures and none is
+    /// configured, or the configured one has no pages.
+    /// </summary>
+    public static string? ChooseCulture(IReadOnlyList<string> cultures, string? configured)
+    {
+        var list = string.Join(", ", cultures);
+        if (configured is null)
+        {
+            return cultures.Count <= 1
+                ? null
+                : throw new SourceSetupException(
+                    $"The site has {cultures.Count} cultures ({list}); set \"culture\" in the profile to the one to migrate.");
+        }
+
+        return cultures.FirstOrDefault(c => c.Equals(configured, StringComparison.OrdinalIgnoreCase))
+            ?? throw new SourceSetupException(
+                $"Culture '{configured}' from the profile has no pages; the site has {(cultures.Count == 0 ? "none" : list)}.");
+    }
+
+    /// <summary>Pages (not linked nodes) of the site that have a document in another culture but none in the chosen one.</summary>
+    private static async Task<int> CountPagesOnlyInOtherCulturesAsync(SqlConnection connection, SiteScope site, CancellationToken ct) =>
+        site.Culture is null
+            ? 0
+            : await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+                """
+                SELECT COUNT(*) FROM CMS_Tree n
+                WHERE n.NodeSiteID = @SiteId AND n.NodeLinkedNodeID IS NULL
+                  AND EXISTS (SELECT 1 FROM CMS_Document d WHERE d.DocumentNodeID = n.NodeID)
+                  AND NOT EXISTS (SELECT 1 FROM CMS_Document d WHERE d.DocumentNodeID = n.NodeID AND d.DocumentCulture = @Culture)
+                """, new { site.SiteId, site.Culture }, cancellationToken: ct));
 
     /// <summary>Page types used by at least one node, plus those named in the profile.</summary>
     private static async Task<Dictionary<int, ClassInfo>> ReadClassesAsync(
@@ -240,10 +285,10 @@ public abstract partial class KenticoSqlReader : IKenticoReader
         foreach (var name in unlinkedRowClasses)
         {
             var match = all.FirstOrDefault(r => r.ClassName.Equals(name, StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidDataException($"Page type '{name}' (unlinked rows in the profile) was not found in the Kentico database.");
+                ?? throw new SourceSetupException($"Page type '{name}' (unlinked rows in the profile) was not found in the Kentico database.");
             if (!match.ClassIsCoupledClass || string.IsNullOrWhiteSpace(match.ClassTableName))
             {
-                throw new InvalidDataException($"Page type '{name}' (unlinked rows in the profile) has no coupled table.");
+                throw new SourceSetupException($"Page type '{name}' (unlinked rows in the profile) has no coupled table.");
             }
         }
 
@@ -294,7 +339,7 @@ public abstract partial class KenticoSqlReader : IKenticoReader
     {
         // The table name comes from the database itself; allow a plain identifier only, then quote it.
         var table = QuoteIdentifier(info.TableName!);
-        var keyColumn = info.PrimaryKey ?? throw new InvalidDataException($"Page type {info.ClassName} has no primary key field.");
+        var keyColumn = info.PrimaryKey ?? throw new SourceSetupException($"Page type {info.ClassName} has no primary key field.");
         // Attachment group fields have no column in the table.
         var columns = info.Fields.Where(f => f.DataType != "docattachments").Select(f => f.Column).ToList();
 
@@ -319,20 +364,36 @@ public abstract partial class KenticoSqlReader : IKenticoReader
         return map;
     }
 
-    /// <summary>Rows of the requested classes that no document points at (rows were read once, with the documents).</summary>
-    private static IReadOnlyDictionary<string, IReadOnlyList<SourceRow>> ReadUnlinkedRows(
+    /// <summary>
+    /// Rows of the requested classes that no document of the site points at, in any culture (rows were read once, with the
+    /// documents). A row behind a page in another culture is a page's row, not an unlinked one.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<string, IReadOnlyList<SourceRow>>> ReadUnlinkedRowsAsync(
+        SqlConnection connection,
+        int siteId,
         Dictionary<int, ClassInfo> classes,
         Dictionary<int, Dictionary<int, IReadOnlyDictionary<string, object?>>> coupled,
-        List<NodeRow> nodes,
-        IReadOnlyCollection<string> requested)
+        IReadOnlyCollection<string> requested,
+        CancellationToken ct)
     {
         var result = new Dictionary<string, IReadOnlyList<SourceRow>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var info in classes.Values.Where(c => c.IsCoupled && requested.Contains(c.ClassName, StringComparer.OrdinalIgnoreCase)))
+        var wanted = classes.Values.Where(c => c.IsCoupled && requested.Contains(c.ClassName, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (wanted.Count == 0)
         {
-            var linked = nodes
-                .Where(n => n.NodeClassID == info.ClassId && n.DocumentForeignKeyValue is not null)
-                .Select(n => n.DocumentForeignKeyValue!.Value)
-                .ToHashSet();
+            return result;
+        }
+
+        var keys = (await connection.QueryAsync<(int ClassId, int Key)>(new CommandDefinition(
+            """
+            SELECT n.NodeClassID, d.DocumentForeignKeyValue
+            FROM CMS_Document d
+            JOIN CMS_Tree n ON n.NodeID = d.DocumentNodeID
+            WHERE n.NodeSiteID = @siteId AND d.DocumentForeignKeyValue IS NOT NULL
+            """, new { siteId }, cancellationToken: ct))).ToList();
+
+        foreach (var info in wanted)
+        {
+            var linked = keys.Where(k => k.ClassId == info.ClassId).Select(k => k.Key).ToHashSet();
 
             result[info.ClassName] = coupled[info.ClassId]
                 .Where(r => !linked.Contains(r.Key))
@@ -517,7 +578,7 @@ public abstract partial class KenticoSqlReader : IKenticoReader
         string FileExtension,
         string FileMimeType);
 
-    private sealed record SiteScope(string Version, int SiteId, string SiteName);
+    private sealed record SiteScope(string Version, int SiteId, string SiteName, string? Culture);
 
     /// <summary>
     /// A node with its document, as <see cref="NodeQuery"/> returns it. The document columns are nullable because a

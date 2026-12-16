@@ -16,7 +16,7 @@ public interface IKenticoReader
     Task<SourceCounts> CountAsync(CancellationToken ct);
 }
 
-/// <summary>One site, one culture (the reader throws otherwise).</summary>
+/// <summary>One site and one culture: the site's only culture, or the one the profile names (the reader throws otherwise).</summary>
 public sealed record SourceSite(
     string SiteName,
     string KenticoVersion,
@@ -25,7 +25,14 @@ public sealed record SourceSite(
     IReadOnlyList<SourceAttachment> Attachments,
     IReadOnlyList<SourceAlias> Aliases,
     IReadOnlyList<SourceMediaFile> MediaFiles,
-    IReadOnlyDictionary<string, IReadOnlyList<SourceRow>> UnlinkedRows);
+    IReadOnlyDictionary<string, IReadOnlyList<SourceRow>> UnlinkedRows)
+{
+    /// <summary>The culture that was read when the profile names one; null for a site read without a culture.</summary>
+    public string? Culture { get; init; }
+
+    /// <summary>Pages that have a document only in other cultures; they are not read and the run reports their number.</summary>
+    public int PagesOnlyInOtherCultures { get; init; }
+}
 
 /// <summary>A page type used by documents or listed in the profile.</summary>
 public sealed record SourcePageType(

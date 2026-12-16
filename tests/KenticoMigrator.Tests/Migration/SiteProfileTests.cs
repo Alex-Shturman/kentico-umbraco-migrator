@@ -56,6 +56,15 @@ public sealed class SiteProfileTests : IDisposable
         """;
 
     [Fact]
+    public void Culture_is_optional_and_trimmed()
+    {
+        Assert.Null(SiteProfile.Load(Write(ValidJson)).Culture);
+
+        var withCulture = ValidJson.Replace("\"name\": \"sample\",", "\"name\": \"sample\", \"culture\": \" en-US \",");
+        Assert.Equal("en-US", SiteProfile.Load(Write(withCulture)).Culture);
+    }
+
+    [Fact]
     public void Loads_valid_profile()
     {
         var profile = SiteProfile.Load(Write(ValidJson));

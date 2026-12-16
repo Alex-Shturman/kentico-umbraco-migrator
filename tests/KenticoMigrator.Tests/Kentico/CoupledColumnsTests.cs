@@ -15,7 +15,7 @@ public sealed class CoupledColumnsTests
     [Fact]
     public void Missing_column_names_page_type_table_and_column()
     {
-        var ex = Assert.Throws<InvalidDataException>(() =>
+        var ex = Assert.Throws<SourceSetupException>(() =>
             CoupledColumns.Resolve("DEMO.Brand", "DEMO_Brand", ["BrandID", "Gone"], ["BrandID"]));
 
         Assert.Contains("DEMO.Brand", ex.Message);
@@ -26,7 +26,7 @@ public sealed class CoupledColumnsTests
     [Fact]
     public void Missing_table_has_no_columns_and_is_reported()
     {
-        var ex = Assert.Throws<InvalidDataException>(() =>
+        var ex = Assert.Throws<SourceSetupException>(() =>
             CoupledColumns.Resolve("DEMO.Brand", "DEMO_Brand", ["BrandID"], []));
 
         Assert.Contains("DEMO_Brand", ex.Message);

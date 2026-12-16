@@ -16,12 +16,14 @@ public sealed class Kentico13SqlReader : KenticoSqlReader
     /// <param name="connectionString">Connection string of the Kentico database; the intent is forced to read-only.</param>
     /// <param name="mediaRoot">Folder that contains the media library folders; needed only to open media files.</param>
     /// <param name="textWidgets">Page Builder widget type → property that holds its HTML; see <see cref="PageBuilderWidgets.Parse"/>.</param>
+    /// <param name="culture">The culture to read when the site has more than one; see <see cref="KenticoSqlReader"/>.</param>
     public Kentico13SqlReader(
         string connectionString,
         string? mediaRoot = null,
         IReadOnlyDictionary<string, string>? textWidgets = null,
-        TimeProvider? time = null)
-        : base(connectionString, mediaRoot, time)
+        TimeProvider? time = null,
+        string? culture = null)
+        : base(connectionString, mediaRoot, time, culture)
     {
         _textWidgets = textWidgets ?? new Dictionary<string, string>();
     }
@@ -45,7 +47,7 @@ public sealed class Kentico13SqlReader : KenticoSqlReader
                CAST(NULL AS int) AS DocumentPageTemplateID
         FROM CMS_Tree n
         JOIN CMS_Class c ON c.ClassID = n.NodeClassID
-        LEFT JOIN CMS_Document d ON d.DocumentNodeID = n.NodeID
+        LEFT JOIN CMS_Document d ON d.DocumentNodeID = n.NodeID AND (@Culture IS NULL OR d.DocumentCulture = @Culture)
         OUTER APPLY (
             SELECT TOP 1 p.PageUrlPathUrlPath
             FROM CMS_PageUrlPath p
@@ -60,11 +62,13 @@ public sealed class Kentico13SqlReader : KenticoSqlReader
         """
         SELECT
             (SELECT COUNT(*) FROM CMS_PageFormerUrlPath f JOIN CMS_Tree n ON n.NodeID = f.PageFormerUrlPathNodeID
-             WHERE n.NodeSiteID = @SiteId AND n.NodeLinkedNodeID IS NULL)
+             WHERE n.NodeSiteID = @SiteId AND n.NodeLinkedNodeID IS NULL
+               AND (@Culture IS NULL OR f.PageFormerUrlPathCulture = @Culture))
           + (SELECT COUNT(*) FROM CMS_AlternativeUrl a
              JOIN CMS_Document d ON d.DocumentID = a.AlternativeUrlDocumentID
              JOIN CMS_Tree n ON n.NodeID = d.DocumentNodeID
-             WHERE n.NodeSiteID = @SiteId AND n.NodeLinkedNodeID IS NULL)
+             WHERE n.NodeSiteID = @SiteId AND n.NodeLinkedNodeID IS NULL
+               AND (@Culture IS NULL OR d.DocumentCulture = @Culture))
         """;
 
     /// <inheritdoc />
@@ -73,7 +77,7 @@ public sealed class Kentico13SqlReader : KenticoSqlReader
             node => PageBuilderWidgets.Parse(node.DocumentContent, _textWidgets, node.NodeAliasPath));
 
     /// <inheritdoc />
-    protected override async Task<IReadOnlyList<SourceAlias>> ReadAliasesAsync(SqlConnection connection, int siteId, CancellationToken ct)
+    protected override async Task<IReadOnlyList<SourceAlias>> ReadAliasesAsync(SqlConnection connection, int siteId, string? culture, CancellationToken ct)
     {
         var rows = await connection.QueryAsync<(int NodeId, string Path)>(new CommandDefinition(
             """
@@ -81,13 +85,15 @@ public sealed class Kentico13SqlReader : KenticoSqlReader
             FROM CMS_PageFormerUrlPath f
             JOIN CMS_Tree n ON n.NodeID = f.PageFormerUrlPathNodeID
             WHERE n.NodeSiteID = @siteId AND n.NodeLinkedNodeID IS NULL
+              AND (@culture IS NULL OR f.PageFormerUrlPathCulture = @culture)
             UNION ALL
             SELECT n.NodeID, a.AlternativeUrlUrl
             FROM CMS_AlternativeUrl a
             JOIN CMS_Document d ON d.DocumentID = a.AlternativeUrlDocumentID
             JOIN CMS_Tree n ON n.NodeID = d.DocumentNodeID
             WHERE n.NodeSiteID = @siteId AND n.NodeLinkedNodeID IS NULL
-            """, new { siteId }, cancellationToken: ct));
+              AND (@culture IS NULL OR d.DocumentCulture = @culture)
+            """, new { siteId, culture }, cancellationToken: ct));
 
         // Kentico keeps alternative URLs without the leading slash; neither table has wildcard rules.
         return rows

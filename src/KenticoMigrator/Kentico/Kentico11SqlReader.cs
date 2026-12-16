@@ -11,8 +11,9 @@ public sealed class Kentico11SqlReader : KenticoSqlReader
 {
     /// <param name="connectionString">Connection string of the Kentico database; the intent is forced to read-only.</param>
     /// <param name="mediaRoot">Folder that contains the media library folders; needed only to open media files.</param>
-    public Kentico11SqlReader(string connectionString, string? mediaRoot = null, TimeProvider? time = null)
-        : base(connectionString, mediaRoot, time)
+    /// <param name="culture">The culture to read when the site has more than one; see <see cref="KenticoSqlReader"/>.</param>
+    public Kentico11SqlReader(string connectionString, string? mediaRoot = null, TimeProvider? time = null, string? culture = null)
+        : base(connectionString, mediaRoot, time, culture)
     {
     }
 
@@ -29,7 +30,7 @@ public sealed class Kentico11SqlReader : KenticoSqlReader
                d.DocumentPublishTo, d.DocumentCreatedWhen, d.DocumentModifiedWhen, d.DocumentUrlPath, d.DocumentExtensions,
                d.DocumentContent, d.DocumentPageTemplateID
         FROM CMS_Tree n
-        LEFT JOIN CMS_Document d ON d.DocumentNodeID = n.NodeID
+        LEFT JOIN CMS_Document d ON d.DocumentNodeID = n.NodeID AND (@Culture IS NULL OR d.DocumentCulture = @Culture)
         WHERE n.NodeSiteID = @SiteId AND (n.NodeLinkedNodeID IS NOT NULL OR d.DocumentID IS NOT NULL)
         ORDER BY n.NodeLevel, n.NodeOrder, n.NodeID
         """;
@@ -39,6 +40,7 @@ public sealed class Kentico11SqlReader : KenticoSqlReader
         """
         SELECT COUNT(*) FROM CMS_DocumentAlias a JOIN CMS_Tree n ON n.NodeID = a.AliasNodeID
         WHERE n.NodeSiteID = @SiteId AND n.NodeLinkedNodeID IS NULL
+          AND (@Culture IS NULL OR ISNULL(a.AliasCulture, N'') = N'' OR a.AliasCulture = @Culture)
         """;
 
     /// <inheritdoc />
@@ -56,7 +58,8 @@ public sealed class Kentico11SqlReader : KenticoSqlReader
     }
 
     /// <inheritdoc />
-    protected override async Task<IReadOnlyList<SourceAlias>> ReadAliasesAsync(SqlConnection connection, int siteId, CancellationToken ct)
+    /// <remarks>An alias without a culture applies to every culture.</remarks>
+    protected override async Task<IReadOnlyList<SourceAlias>> ReadAliasesAsync(SqlConnection connection, int siteId, string? culture, CancellationToken ct)
     {
         var rows = await connection.QueryAsync<AliasRow>(new CommandDefinition(
             """
@@ -64,8 +67,9 @@ public sealed class Kentico11SqlReader : KenticoSqlReader
             FROM CMS_DocumentAlias a
             JOIN CMS_Tree n ON n.NodeID = a.AliasNodeID
             WHERE n.NodeSiteID = @siteId AND n.NodeLinkedNodeID IS NULL
+              AND (@culture IS NULL OR ISNULL(a.AliasCulture, N'') = N'' OR a.AliasCulture = @culture)
             ORDER BY a.AliasNodeID, a.AliasID
-            """, new { siteId }, cancellationToken: ct));
+            """, new { siteId, culture }, cancellationToken: ct));
 
         // An alias without a path can only be a pure wildcard rule; keep the rule text as its path.
         return rows.Select(r =>

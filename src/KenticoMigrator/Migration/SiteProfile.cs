@@ -27,6 +27,12 @@ public sealed record SiteProfile(
     /// </summary>
     public IReadOnlyList<PageBuilderTextWidget> PageBuilderTextWidgets { get; init; } = [];
 
+    /// <summary>
+    /// The Kentico culture to migrate (for example <c>en-US</c>) from a site with more than one; null for a single-culture site.
+    /// Pages that exist only in other cultures are not migrated and the report counts them.
+    /// </summary>
+    public string? Culture { get; init; }
+
     /// <summary>Allowed values of <see cref="FieldMapping.Editor"/> (case-sensitive).</summary>
     public static readonly FrozenSet<string> KnownEditors = new[]
     {
@@ -97,6 +103,7 @@ public sealed record SiteProfile(
             Placements = Elements(Placements, "placements").Select(NormalizePlacement).ToList(),
             PageBuilderTextWidgets = Elements(PageBuilderTextWidgets, "pageBuilderTextWidgets").Select(NormalizeTextWidget).ToList(),
             SettingsFolder = SettingsFolder is null ? null : NormalizeSettingsFolder(SettingsFolder),
+            Culture = string.IsNullOrWhiteSpace(Culture) ? null : Culture.Trim(),
         };
         return profile;
     }

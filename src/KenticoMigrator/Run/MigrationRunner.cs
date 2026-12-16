@@ -73,6 +73,12 @@ public sealed class MigrationRunner(IKenticoReader reader, IUmbracoApi? api, Tex
         readSite = site;
         readCounts = sourceBefore;
 
+        if (site.PagesOnlyInOtherCultures > 0)
+        {
+            extraIssues.Add(new PlanIssue(PlanSeverities.Warning, "source",
+                $"{site.PagesOnlyInOtherCultures} pages have no {site.Culture} version and are not migrated (profile culture {site.Culture})."));
+        }
+
         MigrationPlan plan;
         try
         {
@@ -91,7 +97,8 @@ public sealed class MigrationRunner(IKenticoReader reader, IUmbracoApi? api, Tex
         builtPlan = plan;
 
         // Nothing was written yet: a failure in the read phase or the first snapshot is a run that never started (exit code 2).
-        // Only the exception type or API status goes into the text (ApiErrors), never a message that could carry content.
+        // Only the exception type, the API status or a setup message built from names goes into the text (ApiErrors), never a
+        // message that could carry content.
         int FailEarly(string phase, Exception ex)
         {
             var reason = ex is OperationCanceledException && ct.IsCancellationRequested ? "cancelled" : ApiErrors.Describe(ex);

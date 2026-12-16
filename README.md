@@ -145,9 +145,11 @@ The full list of re-run rules (document types, templates, failed publishing) is 
 ## Limitations
 
 - Source: Kentico 11 (database schema 11.0, Portal Engine pages) or Kentico Xperience 13 (schema 13.0, Page Builder text
-  widgets named in the profile), one site, one culture. The tool picks the reader from `CMSDBVersion`. Kentico 13 support is
-  tested on a sample database converted from the Kentico 11 sample (sample/kentico13-sample-README.md), not yet on a real
-  Kentico 13 site. Other versions need another reader.
+  widgets named in the profile), one site. The tool picks the reader from `CMSDBVersion`. Kentico 13 support is tested on a
+  sample database converted from the Kentico 11 sample (sample/kentico13-sample-README.md) and on the Kentico 13 Dancing Goat
+  demo site. Other versions need another reader.
+- One culture is migrated. A multilingual site needs `culture` in the profile; pages without that culture are left out and counted
+  in the report. Umbraco language variants are not created.
 - Only content moves. Templates, layouts, web parts, transformations and CSS are not read; the Umbraco views are minimal.
 - One page type can be mapped per Kentico class and path; the profile is JSON, not a user interface.
 - The Management API cannot create redirects, so the host adds one endpoint for them; a target without that endpoint gets no redirects.

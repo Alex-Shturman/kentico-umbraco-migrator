@@ -54,7 +54,8 @@ class names appear; never content values (Constitution I). Record shapes:
   ],
   "pageBuilderTextWidgets": [                                      // optional, Kentico Xperience 13 only
     { "type": "KayakShop.Widget.Text", "property": "text" }
-  ]
+  ],
+  "culture": "en-US"                                               // optional: the culture to migrate from a multilingual site
 }
 ```
 
@@ -96,6 +97,13 @@ without regard to case. Every such widget on a page becomes one region, in page 
 widgets), so `region:first` and `region:rest` work as on Kentico 11. Only the first variant of a personalised widget is read
 (the one shown without a condition). Other widgets are not migrated. When the list is empty, every string property of a widget
 that contains an HTML tag becomes a region. The Kentico 11 reader ignores the list.
+
+## `culture`
+
+Kentico can keep a page in several cultures; Umbraco receives one (invariant) version of each page. A site with one culture needs
+no key. For a site with more than one, `culture` names the one to migrate (for example `en-US`, matched without regard to case);
+without it the run stops before anything is written and names the cultures it found. Pages that exist only in other cultures are
+not migrated, and the report counts them in a warning. Moving several cultures into Umbraco language variants is not supported.
 
 ## Fixed behaviour not configurable
 

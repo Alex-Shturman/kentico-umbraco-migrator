@@ -177,7 +177,7 @@ public sealed class Kentico11SqlReaderTests
     [IntegrationFact]
     public async Task Unknown_unlinked_class_is_rejected()
     {
-        var ex = await Assert.ThrowsAsync<InvalidDataException>(() => ReadSiteAsync("DEMO.NoSuchType"));
+        var ex = await Assert.ThrowsAsync<SourceSetupException>(() => ReadSiteAsync("DEMO.NoSuchType"));
 
         Assert.Contains("DEMO.NoSuchType", ex.Message);
     }
@@ -185,7 +185,7 @@ public sealed class Kentico11SqlReaderTests
     [IntegrationFact]
     public async Task Unlinked_class_without_a_table_is_rejected()
     {
-        var ex = await Assert.ThrowsAsync<InvalidDataException>(() => ReadSiteAsync("CMS.Folder"));
+        var ex = await Assert.ThrowsAsync<SourceSetupException>(() => ReadSiteAsync("CMS.Folder"));
 
         Assert.Contains("CMS.Folder", ex.Message);
     }
@@ -355,7 +355,7 @@ public sealed class Kentico11SqlReaderTests
             await ExecuteAsync(admin, $"UPDATE [{tempDb}].dbo.CMS_SettingsKey SET KeyValue = N'12.0' WHERE KeyName = N'CMSDBVersion';");
 
             var reader = new Kentico11SqlReader(SampleDatabase.ForDatabase(tempDb), SampleDatabase.MediaRoot);
-            var ex = await Assert.ThrowsAsync<NotSupportedException>(() => reader.ReadAsync([], CancellationToken.None));
+            var ex = await Assert.ThrowsAsync<SourceSetupException>(() => reader.ReadAsync([], CancellationToken.None));
 
             Assert.Equal("Kentico 12.0 is not supported; this reader supports 11.x", ex.Message);
         }

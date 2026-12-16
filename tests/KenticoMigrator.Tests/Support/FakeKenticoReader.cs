@@ -10,7 +10,11 @@ internal sealed class FakeKenticoReader(SourceSite site, params SourceCounts[] c
     /// <summary>Throws from the n-th (0-based) count call when set.</summary>
     public int? FailOnCountCall { get; set; }
 
-    public Task<SourceSite> ReadAsync(IReadOnlyCollection<string> unlinkedRowClasses, CancellationToken ct) => Task.FromResult(site);
+    /// <summary>Thrown from <see cref="ReadAsync"/> when set.</summary>
+    public Exception? ReadFailure { get; set; }
+
+    public Task<SourceSite> ReadAsync(IReadOnlyCollection<string> unlinkedRowClasses, CancellationToken ct) =>
+        ReadFailure is null ? Task.FromResult(site) : Task.FromException<SourceSite>(ReadFailure);
 
     /// <summary>File guids whose file is gone from disk (the open throws like the real reader).</summary>
     public HashSet<Guid> MissingFiles { get; } = [];

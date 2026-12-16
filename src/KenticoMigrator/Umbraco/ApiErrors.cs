@@ -1,4 +1,5 @@
 using System.Net;
+using KenticoMigrator.Kentico;
 
 namespace KenticoMigrator.Umbraco;
 
@@ -19,14 +20,15 @@ public static class ApiErrors
 
     /// <summary>
     /// <c>HTTP &lt;status&gt; &lt;problem title&gt;</c> for an API refusal (just <c>HTTP &lt;status&gt;</c> without a title; never the
-    /// detail), a fixed mapping text, and the type name for anything else. Exception messages are never passed through, because
-    /// they can echo field content.
+    /// detail), a fixed mapping text, the message of a <see cref="SourceSetupException"/> (built from names only), and the type
+    /// name for anything else. Other exception messages are never passed through, because they can echo field content.
     /// </summary>
     public static string Describe(Exception ex) => ex switch
     {
         UmbracoApiException { StatusCode: { } status } api => HttpText(status, api.Message),
         UmbracoApiException api => api.Message,
         UmbracoAuthException auth => auth.Message,
+        SourceSetupException setup => setup.Message,
         MappingException { Alias: { Length: > 0 } alias } => $"Mapping error in {alias}",
         MappingException or InvalidDataException or NotSupportedException => "Mapping error",
         _ => ex.GetType().Name,
