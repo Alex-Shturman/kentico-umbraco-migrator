@@ -4,6 +4,12 @@ A command-line tool that reads a Kentico 11 or Kentico Xperience 13 site directl
 Umbraco 17 through the Management API. Runs are repeatable (a second run changes nothing), never delete anything, and end with a
 report that compares source and target counts.
 
+## Kentico Xperience 13 status
+
+Kentico Xperience 13 support ends on 31 December 2026. The migrator has now run successfully against the Kentico Xperience 13
+Dancing Goat sample database (profile: [profiles/dancinggoat13.json](profiles/dancinggoat13.json)). The earlier Kentico 13 test used
+a synthetic database converted from the Kentico 11 sample. The PontoonsOnly figures below are from Kentico 11.
+
 ## The problem
 
 A Kentico 11 (Portal Engine, Web Forms) site holds its content in a database, mixed with application data (listings, accounts,
@@ -32,7 +38,7 @@ URL alive for search engines, and fixing the links inside the text. Doing it by 
 4. `MigrationRunner` orders the phases, takes count snapshots before and after, stops when a target count drops, and writes the report.
 5. A small Umbraco host in `host/` (SQL Server, Azure Blob media, one redirect endpoint) is the target for the sample and the reference run.
 
-## Results on the reference site
+## Results on the reference site (Kentico 11)
 
 A real Kentico 11 site (PontoonsOnly), measured on a freshly installed Umbraco 17. Aggregate numbers only; details and honest
 notes are in [docs/RESULTS.md](docs/RESULTS.md).
@@ -195,6 +201,12 @@ migrator's `Umbraco:ClientSecret` (user secrets of project `KenticoMigrator`, or
 `scripts/check-repo.sh` fails when client material or an em dash is tracked. The specification, plan, tasks and contracts are in
 [specs/001-kentico-umbraco-migrator/](specs/001-kentico-umbraco-migrator/); the discovery and mapping documents are in
 [docs/DISCOVERY.md](docs/DISCOVERY.md) and [docs/MAPPING.md](docs/MAPPING.md).
+
+## Migration help
+
+Planning a move from Kentico 11 or Kentico Xperience 13 to Umbraco 17? Meresoft, the author's company, can review one public site
+and send a free written check of what can move automatically and what needs rebuilding:
+[get a free written migration check](https://meresoft.com/#contact).
 
 ## License
 
