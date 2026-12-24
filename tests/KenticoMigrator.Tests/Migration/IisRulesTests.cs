@@ -107,6 +107,28 @@ public sealed class IisRulesTests : IDisposable
     }
 
     [Fact]
+    public void Leaving_out_or_switching_off_the_query_string_makes_no_difference()
+    {
+        // IIS passes the query string on unless appendQueryString is false; Umbraco always does. The page is the same either way.
+        var plan = Import(LoadRules(Rule("^a$", "/About") + Rule("^b$", "/About", action: "type=\"Redirect\" appendQueryString=\"false\"")));
+
+        Assert.Equal(["/a -> /About", "/b -> /About"], Imported(plan));
+        Assert.Empty(Reasons(plan));
+    }
+
+    [Fact]
+    public void Server_wide_rules_are_named_when_the_file_has_them()
+    {
+        var rules = IisRules.Load(Write("applicationHost.config",
+            $"<configuration><system.webServer><rewrite><globalRules>{Rule("^x$", "/About")}</globalRules></rewrite></system.webServer></configuration>"));
+
+        var plan = Import(rules);
+
+        Assert.Empty(Imported(plan));
+        Assert.Contains("whole server", Assert.Single(Reasons(plan)));
+    }
+
+    [Fact]
     public void A_map_no_rule_uses_is_reported()
     {
         var plan = Import(LoadRules("", "<rewriteMaps><rewriteMap name=\"Old\"><add key=\"/one\" value=\"/About\" /></rewriteMap></rewriteMaps>"));

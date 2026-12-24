@@ -740,12 +740,26 @@ public sealed class MigrationRunnerTests : IDisposable
             Assert.Contains("iis rule,https,(.*),", File.ReadAllText(Path.Combine(_runDir, "skipped.csv")));
             Assert.Equal("url,bytes\n/ads.txt,1\n", File.ReadAllText(Path.Combine(_runDir, "files.csv")));
             Assert.Equal("x", File.ReadAllText(Path.Combine(_runDir, "wwwroot", "ads.txt")));
-            Assert.Contains("## Files on disk", File.ReadAllText(Path.Combine(_runDir, "report.md")));
+            var report = File.ReadAllText(Path.Combine(_runDir, "report.md"));
+            Assert.Contains("## Files on disk", report);
+            Assert.Contains("- Old URLs planned as redirects: 1 ", report);
+            Assert.Contains("- Rules and URLs to look at: 1 ", report);
+            Assert.Contains("applicationHost.config", report);
         }
         finally
         {
             Directory.Delete(web, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task Without_a_web_config_the_report_says_that_server_rules_are_missing()
+    {
+        await Runner(Reader(), null).RunAsync(Request(CliArguments.Plan), Ct);
+
+        var report = File.ReadAllText(Path.Combine(_runDir, "report.md"));
+        Assert.Contains("No web.config was given", report);
+        Assert.Contains("applicationHost.config", report);
     }
 
     [Fact]

@@ -113,7 +113,9 @@ not migrated, and the report counts them in a warning. Moving several cultures i
 migrated page is added to that page and registered with the reason `iis-rule`. The first rule for a URL wins, as in IIS. A URL that a
 migrated page already has is never taken from it: when the rule leads to another page this is reported. Links in rich text to an
 imported URL are rewritten like links to any old URL. What is not imported is a skipped item of category `iis rule` (identifier: rule
-name; old path: the pattern, or the URL when one URL of a rule is meant). A `web.config` in a subfolder is not read. The file is
+name; old path: the pattern, or the URL when one URL of a rule is meant). Query strings are passed on
+(IIS does the same by default), also for a rule with `appendQueryString="false"`. A `web.config` in a subfolder and the server's
+`applicationHost.config` are not read; `report.md` has a section "IIS rules" that says so in every run. The file is
 parsed without DTDs, and an XML error names the line only, because the file can hold connection strings.
 
 `siteRoot` is the folder IIS served (for Kentico Xperience 13 the `wwwroot` of the live site application). Links in the file system are

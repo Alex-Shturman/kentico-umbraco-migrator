@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using KenticoMigrator.Kentico;
+using KenticoMigrator.Migration;
 using KenticoMigrator.Umbraco;
 
 namespace KenticoMigrator.Run;
@@ -151,6 +152,19 @@ public static class Report
 
         sb.Append("## Redirects\n\n");
         Table(sb, ["Reason", "Created", "Existing", "Failed"], r.Redirects.Select(x => new[] { x.Reason, N(x.Created), N(x.Existing), N(x.Failed) }));
+
+        sb.Append("## IIS rules\n\n");
+        if (r.IisConfigRead)
+        {
+            sb.Append("- Old URLs planned as redirects: ").Append(N((r.PlannedRedirects ?? []).Count(p => p.Reason == RedirectReasons.IisRule))).Append(" (reason iis-rule in redirects.csv)\n");
+            sb.Append("- Rules and URLs to look at: ").Append(N(r.Skipped.Count(s => s.Category == SkipCategories.IisRule))).Append(" (category iis rule in skipped.csv)\n");
+        }
+        else
+        {
+            sb.Append("- No web.config was given (iisConfig in the profile), so redirect rules of the old server are not in this report.\n");
+        }
+
+        sb.Append("- Check on the old server: rules for the whole server are in applicationHost.config, which this tool does not look for.\n\n");
 
         if (r.DiskFiles is { } disk)
         {

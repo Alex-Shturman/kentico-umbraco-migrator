@@ -111,7 +111,9 @@ The database does not know every URL that visitors and search engines still use.
 to `/new/{R:1}`, which becomes one redirect per migrated page below `/new`. Rules that lead to each other are followed to the page, so
 the new site answers with one redirect. Everything else is listed in `skipped.csv` as `iis rule` with the reason: conditions on the
 host or on https, temporary redirects, query strings, patterns like `[A-Z]`, and destinations that are not a migrated page.
-Those rules belong on the new server; ASP.NET Core can run many of them as they are
+Rules for the whole server live in `applicationHost.config`, not in `web.config`; the report reminds you to check there. A query string
+is passed on by every redirect to a page, as IIS does unless a rule sets `appendQueryString="false"`.
+Rules that are not imported belong on the new server; ASP.NET Core can run many of them as they are
 ([Umbraco documentation](https://docs.umbraco.com/umbraco-cms/reference/routing/iisrewriterules)).
 
 **Files on disk.** The Management API cannot write to the web root, so add the copied folder to the new site's `wwwroot` yourself and look

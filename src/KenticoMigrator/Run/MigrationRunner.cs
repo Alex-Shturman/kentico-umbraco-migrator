@@ -154,6 +154,7 @@ public sealed class MigrationRunner(IKenticoReader reader, IUmbracoApi? api, Tex
                 plannedRedirects)
             {
                 DiskFiles = request.DiskFiles,
+                IisConfigRead = request.IisRules is not null,
             };
             Report.Write(report, request.RunDir);
             output.WriteLine($"report: {request.RunDir}");
