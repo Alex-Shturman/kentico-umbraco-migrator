@@ -34,6 +34,7 @@ Tables and columns relied on (the sample script must contain at least these):
 |---|---|
 | `CMS_SettingsKey` | `KeyName`, `KeyValue`, `SiteID` (key `CMSDBVersion`; the keys `CMSDefaultCultureCode` and `CMSDefaultAliasPath` are not read, see Behaviour) |
 | `CMS_Site` | `SiteID`, `SiteName`, `SiteDomainName` |
+| `CMS_SiteDomainAlias` | optional table; `SiteID`, and those of `SiteDomainAliasName`, `SiteDomainPresentationUrl` (13), `SiteDomainDefaultAliasPath` (11) that exist |
 | `CMS_Class` | `ClassID`, `ClassName`, `ClassTableName`, `ClassIsDocumentType`, `ClassIsCoupledClass`, `ClassFormDefinition` |
 | `CMS_Tree` | `NodeID`, `NodeGUID`, `NodeParentID`, `NodeClassID`, `NodeName`, `NodeAlias`, `NodeAliasPath`, `NodeLevel`, `NodeOrder`, `NodeSiteID`, `NodeSKUID`, `NodeLinkedNodeID` |
 | `CMS_Document` | `DocumentID`, `DocumentNodeID`, `DocumentName`, `DocumentCulture`, `DocumentForeignKeyValue`, `DocumentPageTitle`, `DocumentPageDescription`, `DocumentPageKeyWords`, `DocumentMenuItemHideInNavigation`, `DocumentShowInSiteMap`, `DocumentCanBePublished`, `DocumentPublishFrom`, `DocumentPublishTo`, `DocumentCreatedWhen`, `DocumentModifiedWhen`, `DocumentUrlPath`, `DocumentExtensions`, `DocumentContent`, `DocumentPageTemplateID` |

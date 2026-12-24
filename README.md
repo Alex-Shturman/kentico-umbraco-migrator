@@ -27,6 +27,8 @@ URL alive for search engines, and fixing the links inside the text. Doing it by 
 - Rewrites links inside rich text to Umbraco links; external links and links to application routes stay as they are and are counted.
 - Keeps the old URLs: the Umbraco tree mirrors the Kentico paths, and a redirect is registered only where the old URL cannot be
   served as it is (`.aspx`, aliases, a changed path).
+- Picks up old URLs that were never in the Kentico database: redirect rules of the old `web.config`, other domains of the site and
+  files served from disk, and checks a list of old URLs on the new site ([details](#old-urls-outside-the-kentico-database)).
 - Writes a report (`report.json`, `report.md`, `redirects.csv`, `skipped.csv`, `items.csv`) with counts, everything skipped and why,
   link statistics and timings.
 
@@ -93,10 +95,50 @@ the host setup is in [host/README.md](host/README.md) and the sample in [sample/
 7. **Run again.** The same `migrate` command reports 0 created and 0 updated. Edit a page title in the back office and run it
    again: the page is listed as edited and left alone; add `--overwrite-edited` to write it again.
 
+## Old URLs outside the Kentico database
+
+The database does not know every URL that visitors and search engines still use. Each source below is optional.
+
+| Source | How to give it | What the tool does |
+|---|---|---|
+| IIS redirect rules | `iisConfig` in the profile or `--Kentico:IisConfig=<web.config>` | Registers an Umbraco redirect for every old URL that a permanent rule leads to a migrated page |
+| Files on disk | `siteRoot` in the profile or `--Kentico:SiteRoot=<folder>` | Lists the static files outside Kentico in `files.csv`; `migrate` copies them to `<run folder>/wwwroot` at the same paths |
+| Other domains | nothing, they are read from Kentico | Warns about each domain that `ownHosts` in the profile leaves out, and each one with a start page of its own |
+| Server logs, Search Console | `check --urls <file>` | Requests each old URL on the new site and flags 404s, errors and chains of redirects |
+
+**IIS rules.** Read are URL Rewrite rules (all three pattern syntaxes), rewrite maps, `httpRedirect`, `urlMappings` and files named by
+`configSource`. A pattern counts when its URLs can be listed: `^old-page/?$`, `^(a|b)\.aspx$`, or a moved section such as `^old/(.*)$`
+to `/new/{R:1}`, which becomes one redirect per migrated page below `/new`. Rules that lead to each other are followed to the page, so
+the new site answers with one redirect. Everything else is listed in `skipped.csv` as `iis rule` with the reason: conditions on the
+host or on https, temporary redirects, query strings, patterns like `[A-Z]`, and destinations that are not a migrated page.
+Those rules belong on the new server; ASP.NET Core can run many of them as they are
+([Umbraco documentation](https://docs.umbraco.com/umbraco-cms/reference/routing/iisrewriterules)).
+
+**Files on disk.** The Management API cannot write to the web root, so add the copied folder to the new site's `wwwroot` yourself and look
+through it first (`robots.txt` above all). Folders of Kentico and ASP.NET (`CMS*`, `App_*`, `bin`), the media library, code and
+configuration files are left out and counted in the report.
+
+**The check.** The list can be plain text (one path or URL per line), a Search Console CSV export, an IIS log or an access log in the common
+format. It needs no Kentico database and no API user. URLs on `ownHosts` are requested from `Umbraco:BaseUrl`, so the check works before
+the domain is switched. After the switch, `--as-written` requests the URLs exactly as listed, which also tests DNS, the other domains and the
+server's own rules. The result is in `urls.csv`; the exit code is 1 when a URL needs work.
+
+```bash
+dotnet run --project src/KenticoMigrator -- migrate --profile profiles/sample.json \
+  --Kentico:IisConfig=sample/webroot/web.config --Kentico:SiteRoot=sample/webroot
+dotnet run --project src/KenticoMigrator -- check --profile profiles/sample.json --urls sample/old-urls.csv
+```
+
+What was tested: unit tests for every source, and a run with invented rules, files and media against a live Umbraco 17 site (SQLite and
+local media instead of SQL Server and Azure), where the redirects, the copied files and the check behaved as described. The
+domain aliases (`CMS_SiteDomainAlias`) follow the Kentico documentation and have not been read from a real site yet, and no real client
+`web.config` has been imported yet.
+
 ## Command line
 
 ```text
 dotnet run --project src/KenticoMigrator -- <command> --profile <path> [--overwrite-edited] [--run-dir <path>] [--Key=Value]
+dotnet run --project src/KenticoMigrator -- check --profile <path> --urls <path> [--as-written]
 ```
 
 | Command | Effect |
@@ -104,8 +146,9 @@ dotnet run --project src/KenticoMigrator -- <command> --profile <path> [--overwr
 | `counts` | Prints source counts and, when Umbraco is configured, target counts. Writes nothing. |
 | `plan` | Builds the plan and shows what a run would create, update or leave alone. Writes nothing. |
 | `migrate` | Full run. |
+| `check` | Requests the old URLs of a list on the new site and writes `urls.csv`. Changes nothing. |
 
-Exit codes: 0 success, 1 finished with failed items, 2 configuration, connection, version or plan error (nothing written),
+Exit codes: 0 success, 1 finished with failed items (`check`: with URLs that need work), 2 configuration, connection, version or plan error (nothing written),
 3 a target count dropped (the run stopped). The contract is [specs/001-kentico-umbraco-migrator/contracts/cli.md](specs/001-kentico-umbraco-migrator/contracts/cli.md).
 
 ## Configuration
@@ -118,6 +161,8 @@ overrides an environment variable.
 |---|---|---|
 | `Kentico:ConnectionString` | SQL Server connection string of the source (opened read-only) | yes |
 | `Kentico:MediaRoot` | Folder of media library files, when the profile does not set `mediaRoot` | no |
+| `Kentico:IisConfig` | The old site's `web.config`, when the profile does not set `iisConfig` | no |
+| `Kentico:SiteRoot` | The old web root, when the profile does not set `siteRoot` | no |
 | `Umbraco:BaseUrl` | Address of the Umbraco site; default `https://localhost:44317` | no |
 | `Umbraco:ClientId` | API user client id (`umbraco-back-office-` prefix); default `umbraco-back-office-migrator` | no |
 | `Umbraco:ClientSecret` | API user secret. Setting it enables the target; without it the tool runs plan-only | yes |
@@ -163,6 +208,10 @@ The full list of re-run rules (document types, templates, failed publishing) is 
 - The Management API cannot create redirects, so the host adds one endpoint for them; a target without that endpoint gets no redirects.
 - Redirects only answer when no page is found at the old URL. An old URL that equals a template-less folder in the new tree is
   answered by the host's `TemplateLessRedirectFinder` (T064, one URL on the reference site); a target site without it answers 404 and the plan warns.
+- Umbraco redirects see the path of a URL only: not its host name, not its query string, and a path with a file extension only when the
+  host passes it on. The host in this repository passes on `.aspx`, `.asp`, `.htm`, `.html` and `.php` (`OldUrlMiddleware`) and redirects
+  Kentico's file URLs with a GUID (`/getattachment/<guid>/...`, `/getmedia/<guid>/...`) to the migrated media item. File URLs by page
+  path or library folder (`/getattachment/<page path>/<file>`, `/<site>/media/...`) are not redirected.
 - Publish windows (scheduled publishing) are not applied; pages with a window are listed in the report.
 - Rich text is rewritten for links to pages, media and the old brand route. The reference site has no images or attachment links
   in its text, so the media link rewriting is verified by the sample and unit tests only.
@@ -184,7 +233,9 @@ Not part of this tool; each project does them for itself:
 - Web Forms page templates, web parts and layouts rebuilt as Umbraco views and components.
 - Application features: listings, search, user accounts and login, dealers and profiles, e-commerce (cart, orders, payments).
 - Forms and their submissions, workflows, permissions and secured sections.
-- Files that belong on the new host (feeds, `ads.txt`, theme assets); the report lists the ones named in the profile.
+- Deploying the files that belong on the new host: the tool collects the static ones when it is given the old web root (theme assets below
+  `App_Themes` are left out), generated feeds have to be rebuilt.
+- Server rules that depend on the host name, https or a query string, and pointing the other domains at the new site.
 
 ## Development
 

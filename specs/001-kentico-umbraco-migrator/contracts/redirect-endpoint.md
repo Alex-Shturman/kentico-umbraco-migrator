@@ -40,10 +40,15 @@ Response `200 OK`:
   exception type name when Umbraco fails to save (details are in the host log).
 - Maximum 500 entries per request, more gets `400` ("Send a JSON array with at most 500
   entries."); the tool sends batches of 200.
-- `GET` and `HEAD` requests to paths ending in `.aspx` (outside `/umbraco`) are rewritten by the
-  host with a trailing slash before routing, because Umbraco never offers a path with a file
+- `GET` and `HEAD` requests to paths ending in `.aspx`, `.asp`, `.htm`, `.html` or `.php` (outside `/umbraco`, and only when the web
+  root has no such file) are rewritten by the host (`OldUrlMiddleware`) with a trailing slash before routing, because Umbraco never offers a path with a file
   extension to its redirect finder. After that `/aboutus.aspx` reaches a registered
   `/aboutus.aspx` redirect and answers 301.
+
+## File URLs with a GUID
+
+`OldUrlMiddleware` answers `GET` and `HEAD` requests to `/getattachment/<guid>/...` and `/getmedia/<guid>/...` with `301` to the media item
+that has this key (the migrator keeps Kentico's GUIDs as keys). Without such an item the request goes on and answers 404.
 
 ## Template-less pages
 

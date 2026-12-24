@@ -32,7 +32,16 @@ public sealed record SourceSite(
 
     /// <summary>Pages that have a document only in other cultures; they are not read and the run reports their number.</summary>
     public int PagesOnlyInOtherCultures { get; init; }
+
+    /// <summary>Every host name Kentico answers at: the main domain first, then the domain aliases.</summary>
+    public IReadOnlyList<SourceHost> Hosts { get; init; } = [];
 }
+
+/// <summary>
+/// A host name of the site. <paramref name="StartPath"/> is the page Kentico opens at the root of a domain alias that has its own
+/// start page; null for the site's normal home page.
+/// </summary>
+public sealed record SourceHost(string Host, string? StartPath);
 
 /// <summary>A page type used by documents or listed in the profile.</summary>
 public sealed record SourcePageType(

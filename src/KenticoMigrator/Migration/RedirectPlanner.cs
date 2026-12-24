@@ -34,7 +34,7 @@ public static class RedirectPlanner
             var actualRoute = Route(actual);
             var planned = new HashSet<string>(StringComparer.Ordinal);
 
-            foreach (var oldUrl in doc.OldUrls)
+            foreach (var (oldUrl, fromIis) in doc.OldUrls.Select(u => (u, false)).Concat(doc.ImportedUrls.Select(u => (u, true))))
             {
                 var oldRoute = Route(oldUrl);
                 if (oldRoute == actualRoute || !planned.Add(oldRoute))
@@ -61,7 +61,7 @@ public static class RedirectPlanner
                 }
 
                 claimedBy.Add(oldRoute, doc);
-                redirects.Add(new PlannedRedirect(oldUrl, doc.Key, actual, ReasonFor(doc, oldUrl, oldRoute, actualRoute)));
+                redirects.Add(new PlannedRedirect(oldUrl, doc.Key, actual, fromIis ? RedirectReasons.IisRule : ReasonFor(doc, oldUrl, oldRoute, actualRoute)));
             }
         }
 

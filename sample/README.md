@@ -100,6 +100,8 @@ Own hosts needed in the profile: `kayaks.example` and `www.kayaks.example`.
 - `/contact` and `/visit` are aliases of `/Contact`. `/{title}-i{ID}` is a wildcard alias on the
   excluded `/Account/Profile` page (reported, not migrated).
 - `/About` has a hand-set `DocumentUrlPath` of `/about-the-shop`.
+- `webroot/` is the web root of the old server: a `web.config` with redirect rules, `ads.txt` and a feed
+- `old-urls.csv` is a list of old URLs in the form of a Search Console export, for the `check` command; `/no-such-page` answers 404 on purpose, and `/ads.txt` does until the copied file is in the web root of the new site
 - `expected-urls.txt` lists 26 old URLs with the expected status and final path
   (`<old url> <status> <final path>`). Final paths for redirects follow the verified Umbraco 17 routing (lower case, relative, trailing slash)
   and the catalog layout `/catalog/brands/<alias>`. All 26 lines were confirmed against a real run (`scripts/check-urls.sh`);

@@ -38,6 +38,7 @@ public sealed class Kentico11SqlReaderTests
         var site = await ReadSiteAsync();
 
         Assert.Equal("KayakShop", site.SiteName);
+        Assert.Equal([new SourceHost("kayaks.example", null)], site.Hosts);
         Assert.StartsWith("11.", site.KenticoVersion);
         Assert.Equal(29, site.Documents.Count);
 

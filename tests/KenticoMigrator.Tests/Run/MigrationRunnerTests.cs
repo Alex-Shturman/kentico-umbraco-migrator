@@ -709,4 +709,58 @@ public sealed class MigrationRunnerTests : IDisposable
         var pages = PlanBuilder.Build(site, SampleProfile()).Documents.Count;
         Assert.StartsWith($"documents: 1 Updated, {pages - 1} Unchanged; sorts: 1 Updated", line);
     }
+
+    [Fact]
+    public async Task Iis_rules_and_files_on_disk_reach_the_target_and_the_report()
+    {
+        var web = Directory.CreateTempSubdirectory("km-web-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(web, "ads.txt"), "x");
+            File.WriteAllText(Path.Combine(web, "web.config"),
+                """
+                <configuration><system.webServer><rewrite><rules>
+                  <rule name="company"><match url="^company$" /><action type="Redirect" url="/About" /></rule>
+                  <rule name="https"><match url="(.*)" /><conditions><add input="{HTTPS}" pattern="off" /></conditions><action type="Redirect" url="https://{HTTP_HOST}/{R:1}" /></rule>
+                </rules></rewrite></system.webServer></configuration>
+                """);
+            var api = NewApi();
+            api.DocumentUrls[GuidFor(2)] = "/about/";
+            var request = Request(CliArguments.Migrate) with
+            {
+                IisRules = IisRules.Load(Path.Combine(web, "web.config")),
+                DiskFiles = DiskFiles.Find(web, null),
+            };
+
+            var exit = await Runner(Reader(), api).RunAsync(request, Ct);
+
+            Assert.Equal(ExitCodes.Success, exit);
+            Assert.Contains(api.Redirects, r => r.Url == "/company");
+            Assert.Contains("/company,/about/,", File.ReadAllText(Path.Combine(_runDir, "redirects.csv")));
+            Assert.Contains("iis rule,https,(.*),", File.ReadAllText(Path.Combine(_runDir, "skipped.csv")));
+            Assert.Equal("url,bytes\n/ads.txt,1\n", File.ReadAllText(Path.Combine(_runDir, "files.csv")));
+            Assert.Equal("x", File.ReadAllText(Path.Combine(_runDir, "wwwroot", "ads.txt")));
+            Assert.Contains("## Files on disk", File.ReadAllText(Path.Combine(_runDir, "report.md")));
+        }
+        finally
+        {
+            Directory.Delete(web, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Host_names_missing_in_the_profile_are_a_warning()
+    {
+        var site = SampleSite() with
+        {
+            Hosts = [new SourceHost("kayaks.example", null), new SourceHost("canoes.example", "/Catalog"), new SourceHost("www.kayaks.example", null)],
+        };
+
+        await Runner(new FakeKenticoReader(site), null).RunAsync(Request(CliArguments.Plan), Ct);
+
+        var issues = ReadReport().GetProperty("issues").EnumerateArray().Select(i => i.GetProperty("message").GetString()!).Where(m => m.Contains(".example")).ToList();
+        Assert.Equal(2, issues.Count);
+        Assert.Contains("canoes.example, which is not in ownHosts", issues[0]);
+        Assert.Contains("opens /Catalog", issues[1]);
+    }
 }

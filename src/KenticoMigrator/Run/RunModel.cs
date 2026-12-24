@@ -61,7 +61,12 @@ public sealed record RunReport(
     IReadOnlyList<ScheduleNote> Schedules,
     IReadOnlyList<PhaseTiming> Timings,
     int ExitCode,
-    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<PlannedRedirect>? PlannedRedirects = null);
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<PlannedRedirect>? PlannedRedirects = null)
+{
+    /// <summary>Static files of the old web root, for <c>files.csv</c> and <c>report.md</c>; null when no web root is configured.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DiskFileList? DiskFiles { get; init; }
+}
 
 /// <summary>Rich text link totals plus the unresolved links with the page's old path.</summary>
 public sealed record LinkStats(
