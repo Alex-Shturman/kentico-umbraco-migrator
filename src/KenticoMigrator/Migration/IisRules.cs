@@ -22,10 +22,13 @@ public static partial class IisRules
 {
     private const string TemporaryReason = "A temporary redirect; Umbraco redirects are permanent (301).";
 
-    [GeneratedRegex(@"^\{(?<map>[^:{}]+):\{(REQUEST_URI|PATH_INFO|URL|UNENCODED_URL|R:0)\}\}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // "{Map:{REQUEST_URI}}", also with the path inside built-in functions: "{Map:{ToLower:{R:1}}}". Letter case and escapes do not matter
+    // for a redirect in Umbraco, so the functions need no work of their own.
+    [GeneratedRegex(@"^\{(?<map>[^:{}]+):(?<function>\{(?:ToLower|UrlDecode):)*\{(?<path>REQUEST_URI|PATH_INFO|URL|UNENCODED_URL|R:0|R:1)\}(?<-function>\})*(?(function)(?!))\}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex MapLookupRegex();
 
-    [GeneratedRegex(@"^\^?\(?\.[*+]\)?\$?$", RegexOptions.CultureInvariant)]
+    // The whole path; "(.*)" captures it as {R:1} too.
+    [GeneratedRegex(@"^\^?(?:\.[*+]|(?<captured>\(\.[*+]\)))\$?$", RegexOptions.CultureInvariant)]
     private static partial Regex AnythingRegex();
 
     /// <summary>Loads the file. Anything that cannot be read or parsed is an <see cref="InvalidDataException"/> (exit code 2).</summary>
@@ -192,7 +195,10 @@ public static partial class IisRules
                 .ToList();
             var destination = Text(action, "url");
 
-            if (MapOf(conditions, destination) is { } lookup && maps.TryGetValue(lookup.Map, out var map) && AnythingRegex().IsMatch(pattern))
+            if (MapOf(conditions, destination) is { } lookup
+                && maps.TryGetValue(lookup.Map, out var map)
+                && AnythingRegex().Match(pattern) is { Success: true } anything
+                && (anything.Groups["captured"].Success || !lookup.Path.Equals("R:1", StringComparison.OrdinalIgnoreCase)))
             {
                 used.Add(lookup.Map);
                 foreach (var entry in Children(map, "add"))
@@ -213,11 +219,11 @@ public static partial class IisRules
         }
 
         // The two ways to use a rewrite map: a condition "{Map:{REQUEST_URI}}" with the action "{C:1}", or the lookup in the action itself.
-        private static (string Map, string Template)? MapOf(List<XElement> conditions, string destination)
+        private static (string Map, string Path, string Template)? MapOf(List<XElement> conditions, string destination)
         {
             if (conditions.Count == 0 && MapLookupRegex().Match(destination) is { Success: true } direct)
             {
-                return (direct.Groups["map"].Value, "{value}");
+                return (direct.Groups["map"].Value, direct.Groups["path"].Value, "{value}");
             }
 
             return conditions.Count == 1
@@ -225,7 +231,7 @@ public static partial class IisRules
                 && MapLookupRegex().Match(Text(conditions[0], "input")) is { Success: true } lookup
                 && Text(conditions[0], "pattern") is "(.+)" or "(.*)" or "^(.+)$" or "^(.*)$"
                 && destination.Contains("{C:1}", StringComparison.OrdinalIgnoreCase)
-                    ? (lookup.Groups["map"].Value, destination.Replace("{C:1}", "{value}", StringComparison.OrdinalIgnoreCase))
+                    ? (lookup.Groups["map"].Value, lookup.Groups["path"].Value, destination.Replace("{C:1}", "{value}", StringComparison.OrdinalIgnoreCase))
                     : null;
         }
 

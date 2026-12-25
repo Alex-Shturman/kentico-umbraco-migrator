@@ -128,6 +128,41 @@ public sealed class IisRulesTests : IDisposable
         Assert.Contains("whole server", Assert.Single(Reasons(plan)));
     }
 
+    [Theory]
+    [InlineData("(.*)", "{R:1}")]
+    [InlineData("^(.+)$", "{R:1}")]
+    [InlineData(".*", "{R:0}")]
+    [InlineData(".*", "{ToLower:{REQUEST_URI}}")]
+    [InlineData(".*", "{UrlDecode:{REQUEST_URI}}")]
+    [InlineData("(.*)", "{ToLower:{UrlDecode:{R:1}}}")]
+    public void A_map_lookup_may_use_the_captured_path_and_built_in_functions(string pattern, string path)
+    {
+        const string map = "<rewriteMaps><rewriteMap name=\"Old\"><add key=\"one\" value=\"/About\" /></rewriteMap></rewriteMaps>";
+
+        var byCondition = Import(LoadRules(Rule(pattern, "{C:1}", $"<conditions><add input=\"{{Old:{path}}}\" pattern=\"(.+)\" /></conditions>"), map));
+        var byAction = Import(LoadRules(Rule(pattern, $"{{Old:{path}}}"), map));
+
+        Assert.Equal(["/one -> /About"], Imported(byCondition));
+        Assert.Equal(["/one -> /About"], Imported(byAction));
+        Assert.Empty(Reasons(byCondition));
+        Assert.Empty(Reasons(byAction));
+    }
+
+    [Theory]
+    [InlineData(".*", "{R:1}")] // the pattern captures nothing
+    [InlineData("(.*)", "{R:2}")]
+    [InlineData("(.*)", "{QUERY_STRING}")]
+    [InlineData("^blog/(.*)$", "{R:1}")] // only a part of the path is looked up
+    public void A_map_lookup_of_something_else_than_the_path_is_reported(string pattern, string path)
+    {
+        const string map = "<rewriteMaps><rewriteMap name=\"Old\"><add key=\"one\" value=\"/About\" /></rewriteMap></rewriteMaps>";
+
+        var plan = Import(LoadRules(Rule(pattern, "{C:1}", $"<conditions><add input=\"{{Old:{path}}}\" pattern=\"(.+)\" /></conditions>"), map));
+
+        Assert.Empty(Imported(plan));
+        Assert.Contains(Reasons(plan), r => r.Contains("1 entries"));
+    }
+
     [Fact]
     public void A_map_no_rule_uses_is_reported()
     {
