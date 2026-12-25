@@ -55,6 +55,8 @@ class names appear; never content values (Constitution I). Record shapes:
   "pageBuilderTextWidgets": [                                      // optional, Kentico Xperience 13 only
     { "type": "KayakShop.Widget.Text", "property": "text" }
   ],
+  "iisConfig": "old-site/web.config",                              // optional, overridden by Kentico:IisConfig
+  "siteRoot": "old-site",                                          // optional, overridden by Kentico:SiteRoot
   "culture": "en-US"                                               // optional: the culture to migrate from a multilingual site
 }
 ```
@@ -104,6 +106,21 @@ Kentico can keep a page in several cultures; Umbraco receives one (invariant) ve
 no key. For a site with more than one, `culture` names the one to migrate (for example `en-US`, matched without regard to case);
 without it the run stops before anything is written and names the cultures it found. Pages that exist only in other cultures are
 not migrated, and the report counts them in a warning. Moving several cultures into Umbraco language variants is not supported.
+
+## `iisConfig` and `siteRoot`
+
+`iisConfig` is the `web.config` of the old site. Enabled permanent redirects and rewrites are imported; each old URL that ends at a
+migrated page is added to that page and registered with the reason `iis-rule`. The first rule for a URL wins, as in IIS. A URL that a
+migrated page already has is never taken from it: when the rule leads to another page this is reported. Links in rich text to an
+imported URL are rewritten like links to any old URL. What is not imported is a skipped item of category `iis rule` (identifier: rule
+name; old path: the pattern, or the URL when one URL of a rule is meant). Query strings are passed on
+(IIS does the same by default), also for a rule with `appendQueryString="false"`. A `web.config` in a subfolder and the server's
+`applicationHost.config` are not read; `report.md` has a section "IIS rules" that says so in every run. The file is
+parsed without DTDs, and an XML error names the line only, because the file can hold connection strings.
+
+`siteRoot` is the folder IIS served (for Kentico Xperience 13 the `wwwroot` of the live site application). Links in the file system are
+not followed. Left out are top-level folders of Kentico, ASP.NET and builds, the media root, names that start with a dot (except
+`.well-known`), settings files and every extension that is not static content.
 
 ## Fixed behaviour not configurable
 

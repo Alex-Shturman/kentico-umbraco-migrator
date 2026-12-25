@@ -68,6 +68,24 @@ public sealed class CliArgumentsTests
     }
 
     [Fact]
+    public void Check_takes_a_url_list()
+    {
+        var cli = Parse("check", "--profile", "p.json", "--urls", "old.csv", "--as-written");
+
+        Assert.Equal("old.csv", cli.Urls);
+        Assert.True(cli.AsWritten);
+        Assert.False(Parse("check", "--profile", "p.json", "--urls=old.csv").AsWritten);
+    }
+
+    [Fact]
+    public void Url_options_belong_to_check_only()
+    {
+        Assert.Contains("--urls", Fail("check", "--profile", "p.json"));
+        Assert.Contains("--urls", Fail("migrate", "--profile", "p.json", "--urls", "old.csv"));
+        Assert.Contains("--as-written", Fail("plan", "--profile", "p.json", "--as-written"));
+    }
+
+    [Fact]
     public void Flag_with_a_value_is_refused_instead_of_ignored()
     {
         Assert.Contains("--overwrite-edited", Fail("migrate", "--profile", "p.json", "--overwrite-edited=true"));

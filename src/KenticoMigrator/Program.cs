@@ -16,7 +16,7 @@ Console.CancelKeyPress += (_, e) =>
 if (!CliArguments.TryParse(args, out var cli, out var parseError))
 {
     Console.Error.WriteLine(parseError);
-    Console.Error.WriteLine("Usage: KenticoMigrator <counts|plan|migrate> --profile <path> [--overwrite-edited] [--run-dir <path>] [--Section:Key=Value ...]");
+    Console.Error.WriteLine("Usage: KenticoMigrator <counts|plan|migrate|check> --profile <path> [--overwrite-edited] [--run-dir <path>] [--urls <path> [--as-written]] [--Section:Key=Value ...]");
     return ExitCodes.ConfigurationOrPlanError;
 }
 
@@ -32,6 +32,21 @@ try
 
     var profile = SiteProfile.Load(cli.Profile);
 
+    var runDir = cli.RunDir ?? Path.Combine("runs", DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
+    var baseUrl = config["Umbraco:BaseUrl"] is { Length: > 0 } url ? url : UmbracoOptions.DefaultBaseUrl;
+    var allowUntrusted = bool.TryParse(config["Umbraco:AllowUntrustedCertificate"], out var untrusted) && untrusted;
+
+    if (cli.Command == CliArguments.Check)
+    {
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var site) || site.Scheme is not ("http" or "https"))
+        {
+            throw new InvalidDataException("Umbraco:BaseUrl must be an absolute http or https URL.");
+        }
+
+        using var http = UrlCheckCommand.CreateClient(allowUntrusted);
+        return await UrlCheckCommand.RunAsync(cli.Urls!, profile, cli.AsWritten ? null : site, runDir, http, Console.Out, cancellation.Token);
+    }
+
     var connectionString = config["Kentico:ConnectionString"];
     if (string.IsNullOrWhiteSpace(connectionString))
     {
@@ -40,6 +55,11 @@ try
     }
 
     var mediaRoot = config["Kentico:MediaRoot"] is { Length: > 0 } configured ? configured : profile.MediaRoot;
+    var iisConfig = config["Kentico:IisConfig"] is { Length: > 0 } iisFile ? iisFile : profile.IisConfig;
+    var siteRoot = config["Kentico:SiteRoot"] is { Length: > 0 } rootFolder ? rootFolder : profile.SiteRoot;
+    var plans = cli.Command != CliArguments.Counts;
+    var iisRules = plans && !string.IsNullOrWhiteSpace(iisConfig) ? IisRules.Load(iisConfig) : null;
+    var diskFiles = plans && !string.IsNullOrWhiteSpace(siteRoot) ? DiskFiles.Find(siteRoot, mediaRoot) : null;
     var textWidgets = profile.PageBuilderTextWidgets.ToDictionary(w => w.Type, w => w.Property, StringComparer.OrdinalIgnoreCase);
     var reader = await KenticoReaderFactory.CreateAsync(connectionString, mediaRoot, textWidgets, profile.Culture, cancellation.Token);
 
@@ -50,21 +70,20 @@ try
         // of host/README.md (the quickstart sets only the two secrets).
         if (!string.IsNullOrWhiteSpace(config["Umbraco:ClientSecret"]))
         {
-            var baseUrl = config["Umbraco:BaseUrl"] is { Length: > 0 } url ? url : UmbracoOptions.DefaultBaseUrl;
             client = ManagementApiClient.Create(new UmbracoOptions(
                 baseUrl,
                 config["Umbraco:ClientId"] is { Length: > 0 } id ? id : UmbracoOptions.DefaultClientId,
                 config["Umbraco:ClientSecret"]!,
-                bool.TryParse(config["Umbraco:AllowUntrustedCertificate"], out var untrusted) && untrusted));
+                allowUntrusted));
         }
 
-        var runDir = cli.RunDir ?? Path.Combine("runs", DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
         Func<SourceMediaFile, bool>? mediaExists = string.IsNullOrWhiteSpace(mediaRoot)
             ? null
             : file => MediaPaths.Exists(mediaRoot, file);
 
+        var request = new RunRequest(cli.Command, profile, runDir, cli.OverwriteEdited, mediaExists) { IisRules = iisRules, DiskFiles = diskFiles };
         var runner = new MigrationRunner(reader, client is null ? null : new UmbracoApi(client), Console.Out);
-        var exit = await runner.RunAsync(new RunRequest(cli.Command, profile, runDir, cli.OverwriteEdited, mediaExists), cancellation.Token);
+        var exit = await runner.RunAsync(request, cancellation.Token);
         Console.WriteLine($"Exit code {exit}");
         return exit;
     }

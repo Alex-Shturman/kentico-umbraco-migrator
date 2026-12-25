@@ -72,7 +72,8 @@ public sealed class TemplateLessRedirectFinder : IContentFinder
             return Task.FromResult(false);
         }
 
-        request.SetRedirectPermanent(url);
+        // Umbraco's own redirect finder passes the query string on, so this one does too.
+        request.SetRedirectPermanent(url + request.Uri.Query);
         return Task.FromResult(true);
     }
 }

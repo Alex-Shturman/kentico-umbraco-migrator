@@ -30,7 +30,7 @@ public sealed partial class UrlIndex
         var targets = ClaimOrder.Sort(plan.Documents.Where(d => d.Publish && d.TypeAlias != PlanAliases.Folder)).ToList();
         foreach (var doc in targets)
         {
-            foreach (var url in doc.OldUrls.Prepend(doc.OldPath))
+            foreach (var url in doc.OldUrls.Prepend(doc.OldPath).Concat(doc.ImportedUrls))
             {
                 _documents.TryAdd(Normalize(url, _ownHosts), doc.Key);
             }
@@ -111,6 +111,9 @@ public sealed partial class UrlIndex
 
         return (LinkKind.Unknown, null);
     }
+
+    /// <summary>The path of a URL on one of the site's own hosts, lower case and decoded, with <c>.aspx</c> kept.</summary>
+    internal string PathOf(string url) => NormalizeRoute(url, _ownHosts, ignoreCase: true, stripAspx: false);
 
     /// <summary>
     /// Canonical form for comparing URLs: query and fragment removed, own host and <c>~</c> removed, percent-decoded,

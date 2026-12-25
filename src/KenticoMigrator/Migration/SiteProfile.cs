@@ -33,6 +33,12 @@ public sealed record SiteProfile(
     /// </summary>
     public string? Culture { get; init; }
 
+    /// <summary>The old server's <c>web.config</c>, whose redirect rules are imported; null when there is none to read.</summary>
+    public string? IisConfig { get; init; }
+
+    /// <summary>The old web root, whose static files outside Kentico are listed and copied for the new site; null to leave them.</summary>
+    public string? SiteRoot { get; init; }
+
     /// <summary>Allowed values of <see cref="FieldMapping.Editor"/> (case-sensitive).</summary>
     public static readonly FrozenSet<string> KnownEditors = new[]
     {

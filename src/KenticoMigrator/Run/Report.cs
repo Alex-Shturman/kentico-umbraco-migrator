@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using KenticoMigrator.Kentico;
+using KenticoMigrator.Migration;
 using KenticoMigrator.Umbraco;
 
 namespace KenticoMigrator.Run;
@@ -45,6 +46,21 @@ public static class Report
         WriteFile(runDir, "items.csv", Csv(
             ["kind", "type", "key", "old_path", "outcome", "error"],
             report.Items.Select(i => new[] { i.Kind, i.TypeAlias, i.Key.ToString(), i.OldPath, i.Outcome.ToString(), i.Error ?? string.Empty })));
+        if (report.DiskFiles is { } disk)
+        {
+            WriteFile(runDir, "files.csv", Csv(["url", "bytes"], disk.Files.Select(f => new[] { f.Url, f.Bytes.ToString(CultureInfo.InvariantCulture) })));
+        }
+    }
+
+    /// <summary>Writes the result of the <c>check</c> command: <c>urls.csv</c>, in the order of the list.</summary>
+    public static void WriteUrls(IReadOnlyList<UrlCheckResult> results, string runDir)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        Directory.CreateDirectory(runDir);
+        WriteFile(runDir, "urls.csv", Csv(
+            ["old_url", "hits", "result", "status", "redirects", "path"],
+            results.Select(r => new[] { r.Url, N(r.Hits), r.Result, r.Status is { } status ? N(status) : string.Empty, N(r.Steps.Count), string.Join(" -> ", r.Steps) })));
     }
 
     /// <summary>
@@ -136,6 +152,27 @@ public static class Report
 
         sb.Append("## Redirects\n\n");
         Table(sb, ["Reason", "Created", "Existing", "Failed"], r.Redirects.Select(x => new[] { x.Reason, N(x.Created), N(x.Existing), N(x.Failed) }));
+
+        sb.Append("## IIS rules\n\n");
+        if (r.IisConfigRead)
+        {
+            sb.Append("- Old URLs planned as redirects: ").Append(N((r.PlannedRedirects ?? []).Count(p => p.Reason == RedirectReasons.IisRule))).Append(" (reason iis-rule in redirects.csv)\n");
+            sb.Append("- Rules and URLs to look at: ").Append(N(r.Skipped.Count(s => s.Category == SkipCategories.IisRule))).Append(" (category iis rule in skipped.csv)\n");
+        }
+        else
+        {
+            sb.Append("- No web.config was given (iisConfig in the profile), so redirect rules of the old server are not in this report.\n");
+        }
+
+        sb.Append("- Check on the old server: rules for the whole server are in applicationHost.config, which this tool does not look for.\n\n");
+
+        if (r.DiskFiles is { } disk)
+        {
+            sb.Append("## Files on disk\n\n");
+            sb.Append("- Static files of the old web root: ").Append(N(disk.Files.Count)).Append(" (listed in files.csv)\n");
+            sb.Append("- Left out, not static content: ")
+                .Append(disk.LeftOut.Count == 0 ? "none" : string.Join(", ", disk.LeftOut.Select(p => $"{p.Key} {N(p.Value)}"))).Append("\n\n");
+        }
 
         sb.Append("## Missing in source, review manually\n\n");
         List(sb, r.MissingInSource.Select(m => $"{m.Kind} {m.Name} (key {m.Key}, source key {m.SourceKey})"));

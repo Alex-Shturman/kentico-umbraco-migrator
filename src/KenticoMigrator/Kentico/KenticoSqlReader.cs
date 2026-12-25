@@ -94,6 +94,7 @@ public abstract partial class KenticoSqlReader : IKenticoReader
         {
             Culture = site.Culture,
             PagesOnlyInOtherCultures = await CountPagesOnlyInOtherCulturesAsync(connection, site, ct),
+            Hosts = await ReadHostsAsync(connection, site.SiteId, ct),
         };
     }
 
@@ -476,6 +477,27 @@ public abstract partial class KenticoSqlReader : IKenticoReader
             r.FileName + r.FileExtension,
             NormalizeExtension(r.FileExtension),
             r.FileMimeType)).ToList();
+    }
+
+    /// <summary>
+    /// The site's host names. Kentico 11 and 13 keep different columns in <c>CMS_SiteDomainAlias</c> (13 has a presentation URL, 11 a
+    /// start page), so the rows are read as they are and a column that is not there is skipped.
+    /// </summary>
+    private static async Task<IReadOnlyList<SourceHost>> ReadHostsAsync(SqlConnection connection, int siteId, CancellationToken ct)
+    {
+        var rows = new List<IDictionary<string, object?>>();
+        rows.AddRange((await connection.QueryAsync(new CommandDefinition(
+            "SELECT * FROM CMS_Site WHERE SiteID = @siteId", new { siteId }, cancellationToken: ct))).Cast<IDictionary<string, object?>>());
+
+        var hasAliases = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT CASE WHEN OBJECT_ID(N'CMS_SiteDomainAlias', N'U') IS NULL THEN 0 ELSE 1 END", cancellationToken: ct)) == 1;
+        if (hasAliases)
+        {
+            rows.AddRange((await connection.QueryAsync(new CommandDefinition(
+                "SELECT * FROM CMS_SiteDomainAlias WHERE SiteID = @siteId", new { siteId }, cancellationToken: ct))).Cast<IDictionary<string, object?>>());
+        }
+
+        return HostNames.From(rows);
     }
 
     /// <summary>Extensions are returned lower case without the leading dot.</summary>

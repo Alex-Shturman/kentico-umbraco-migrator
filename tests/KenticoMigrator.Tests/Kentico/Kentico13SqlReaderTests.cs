@@ -29,6 +29,7 @@ public sealed class Kentico13SqlReaderTests
         Assert.Equal(site.MediaFiles.Count, counts.MediaFiles);
         Assert.Equal(site.Aliases.Count, counts.Aliases);
         Assert.StartsWith("13.", site.KenticoVersion);
+        Assert.Equal([new SourceHost("kayaks.example", null)], site.Hosts);
     }
 
     [Integration13Fact]

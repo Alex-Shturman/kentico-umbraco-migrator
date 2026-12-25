@@ -8,11 +8,18 @@ public sealed record CliArguments(
     string? RunDir,
     IReadOnlyList<string> ConfigArguments)
 {
+    /// <summary><c>check</c> only: the file with the old URLs.</summary>
+    public string? Urls { get; init; }
+
+    /// <summary><c>check</c> only: request absolute URLs as they are written instead of on <c>Umbraco:BaseUrl</c>.</summary>
+    public bool AsWritten { get; init; }
+
     public const string Counts = "counts";
     public const string Plan = "plan";
     public const string Migrate = "migrate";
+    public const string Check = "check";
 
-    private static readonly string[] Commands = [Counts, Plan, Migrate];
+    private static readonly string[] Commands = [Counts, Plan, Migrate, Check];
 
     /// <summary>
     /// Parses by hand: the configuration command-line provider would take the argument after a flag such as
@@ -35,7 +42,9 @@ public sealed record CliArguments(
 
         string? profile = null;
         string? runDir = null;
+        string? urls = null;
         var overwrite = false;
+        var asWritten = false;
         var config = new List<string>();
 
         for (var i = 1; i < args.Count; i++)
@@ -48,10 +57,13 @@ public sealed record CliArguments(
                 case "--overwrite-edited" when equals < 0:
                     overwrite = true;
                     break;
-                case "--overwrite-edited":
-                    error = "--overwrite-edited is a flag and takes no value.";
+                case "--as-written" when equals < 0:
+                    asWritten = true;
+                    break;
+                case "--overwrite-edited" or "--as-written":
+                    error = $"{name} is a flag and takes no value.";
                     return false;
-                case "--profile" or "--run-dir":
+                case "--profile" or "--run-dir" or "--urls":
                     string? value;
                     if (equals > 0)
                     {
@@ -70,6 +82,10 @@ public sealed record CliArguments(
                     if (name == "--profile")
                     {
                         profile = value;
+                    }
+                    else if (name == "--urls")
+                    {
+                        urls = value;
                     }
                     else
                     {
@@ -95,7 +111,14 @@ public sealed record CliArguments(
             return false;
         }
 
-        parsed = new CliArguments(args[0], profile, overwrite, runDir, config);
+        var check = args[0] == Check;
+        if (check ? string.IsNullOrWhiteSpace(urls) : urls is not null || asWritten)
+        {
+            error = check ? "check needs --urls <path>." : "--urls and --as-written belong to the check command.";
+            return false;
+        }
+
+        parsed = new CliArguments(args[0], profile, overwrite, runDir, config) { Urls = urls, AsWritten = asWritten };
         error = null;
         return true;
     }

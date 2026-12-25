@@ -11,7 +11,14 @@ public sealed record RunRequest(
     SiteProfile Profile,
     string RunDir,
     bool OverwriteEdited = false,
-    Func<SourceMediaFile, bool>? MediaFileExists = null);
+    Func<SourceMediaFile, bool>? MediaFileExists = null)
+{
+    /// <summary>Redirect rules of the old server; null when no configuration file is given.</summary>
+    public IisRuleSet? IisRules { get; init; }
+
+    /// <summary>Static files of the old web root; null when it is not given.</summary>
+    public DiskFileList? DiskFiles { get; init; }
+}
 
 /// <summary>
 /// Runs the phases of one command in the order of FR-026 (read, plan, snapshot, schema, media, documents, missing in source,
@@ -79,12 +86,25 @@ public sealed class MigrationRunner(IKenticoReader reader, IUmbracoApi? api, Tex
                 $"{site.PagesOnlyInOtherCultures} pages have no {site.Culture} version and are not migrated (profile culture {site.Culture})."));
         }
 
+        extraIssues.AddRange(HostWarnings(site, request.Profile));
+
         MigrationPlan plan;
         try
         {
             plan = await Timed(timings, Phases.Plan, () =>
             {
                 var built = PlanBuilder.Build(site, request.Profile, request.MediaFileExists);
+                if (request.IisRules is { } rules)
+                {
+                    built = IisRuleImporter.Apply(built, rules, site.Aliases, request.Profile);
+                    output.WriteLine($"iis rules: {built.Documents.Sum(d => d.ImportedUrls.Count)} old URLs for migrated pages, {built.Skipped.Count(s => s.Category == SkipCategories.IisRule)} notes in skipped.csv");
+                }
+
+                if (request.DiskFiles is { } disk)
+                {
+                    output.WriteLine($"files on disk: {disk.Files.Count} static files outside Kentico, listed in files.csv");
+                }
+
                 var errors = built.Issues.Count(i => i.Severity == PlanSeverities.Error);
                 return Task.FromResult((built, $"{built.Documents.Count} pages, {built.Skipped.Count} skipped, {errors} errors"));
             }).ConfigureAwait(false);
@@ -131,7 +151,11 @@ public sealed class MigrationRunner(IKenticoReader reader, IUmbracoApi? api, Tex
                 [.. builtPlan?.Documents.Where(d => d.ScheduleNote is not null).Select(d => new ScheduleNote(d.Key, d.OldPath, d.ScheduleNote!)) ?? []],
                 timings,
                 exit,
-                plannedRedirects);
+                plannedRedirects)
+            {
+                DiskFiles = request.DiskFiles,
+                IisConfigRead = request.IisRules is not null,
+            };
             Report.Write(report, request.RunDir);
             output.WriteLine($"report: {request.RunDir}");
         }
@@ -298,6 +322,23 @@ public sealed class MigrationRunner(IKenticoReader reader, IUmbracoApi? api, Tex
             }
         }
 
+        if (!preview && request.DiskFiles is { Files.Count: > 0 } disk)
+        {
+            // The Management API cannot write to the web root, so the files are laid out in the run folder for the owner to deploy.
+            var target = Path.Combine(request.RunDir, "wwwroot");
+            try
+            {
+                DiskFiles.Copy(disk.Files, target);
+                output.WriteLine($"files on disk: copied to {target}, to be added to the web root of the new site");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                stopped = true;
+                output.WriteLine($"files on disk: copying failed ({ex.GetType().Name})");
+                extraIssues.Add(new PlanIssue(PlanSeverities.Error, "files on disk", $"Copying the files of the old web root failed: {ex.GetType().Name}"));
+            }
+        }
+
         var items = schemaResults.Concat(mediaResults).Concat(documents).Concat(redirectFailures).ToList();
 
         WriteSummaryLines(plan, items, missing, drops, links, extraIssues);
@@ -308,6 +349,28 @@ public sealed class MigrationRunner(IKenticoReader reader, IUmbracoApi? api, Tex
         WriteFailures(items);
         Finish(exit, items, missing, before, after, drops, sourceAfter);
         return exit;
+    }
+
+    // Kentico knows every domain it answers at. One the profile leaves out loses its links in the text and is easily forgotten in DNS.
+    private static IEnumerable<PlanIssue> HostWarnings(SourceSite site, SiteProfile profile)
+    {
+        static string Bare(string host) => host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
+
+        var own = profile.OwnHosts.Select(Bare).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var host in site.Hosts)
+        {
+            if (!own.Contains(Bare(host.Host)))
+            {
+                yield return new PlanIssue(PlanSeverities.Warning, "source",
+                    $"Kentico also answers at {host.Host}, which is not in ownHosts: links to it count as external. Add it to the profile, and point the domain at the new site if it is still in use.");
+            }
+
+            if (host.StartPath is { } start)
+            {
+                yield return new PlanIssue(PlanSeverities.Warning, "source",
+                    $"The root of {host.Host} opens {start} in Kentico. An Umbraco redirect cannot depend on the host name, so set this one up on the new server.");
+            }
+        }
     }
 
     private async Task<int> CountsAsync(CancellationToken ct)

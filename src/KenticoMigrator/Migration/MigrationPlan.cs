@@ -86,7 +86,11 @@ public sealed record TargetDocument(
     IReadOnlyDictionary<string, PlannedValue> Values,
     string OldPath,
     IReadOnlyList<string> OldUrls,
-    string? ScheduleNote);
+    string? ScheduleNote)
+{
+    /// <summary>Old URLs that came from the IIS rules of the old server, not from the Kentico database.</summary>
+    public IReadOnlyList<string> ImportedUrls { get; init; } = [];
+}
 
 /// <summary>Rich text stays raw until <c>RichTextRewriter</c> runs.</summary>
 public sealed record PlannedValue(string Editor, object? Raw);
@@ -108,6 +112,9 @@ public static class SkipCategories
     public const string UnmappedType = "unmapped type";
     public const string LinkedNode = "linked node";
     public const string UnreferencedAttachment = "unreferenced attachment";
+
+    /// <summary>A rule of the old IIS (or a URL of one) that did not become a redirect; the old path is the pattern or the URL.</summary>
+    public const string IisRule = "iis rule";
 }
 
 public sealed record PlanIssue(
@@ -156,4 +163,5 @@ public static class RedirectReasons
     public const string Home = "home";
     public const string Renamed = "renamed";
     public const string UrlPath = "url-path";
+    public const string IisRule = "iis-rule";
 }
